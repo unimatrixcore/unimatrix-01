@@ -261,7 +261,7 @@ jobs:
       # check also has to be armed as required on `main`, or the image is built
       # and its result ignored.
       matrix:
-        app: [admin, api, auth, cflop, deploy, secrets, status, web]
+        app: [admin, api, auth, canvas, cflop, deploy, secrets, status, web]
 
     steps:
       - name: Check out repository
@@ -291,6 +291,10 @@ jobs:
       - name: status serving contract
         if: matrix.app == 'status'
         run: bash ./infra/scripts/check-status-serving.sh "unimatrix-status:ci"
+
+      - name: Canvas startup and anonymous access contract
+        if: matrix.app == 'canvas'
+        run: node ./infra/scripts/check-canvas-serving.mjs "unimatrix-canvas:ci"
 
   deployment-plan:
     name: Plan deployment
@@ -378,7 +382,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [admin, api, auth, cflop, deploy, secrets, status, web]
+        app: [admin, api, auth, canvas, cflop, deploy, secrets, status, web]
 
     steps:
       - name: Check out repository
