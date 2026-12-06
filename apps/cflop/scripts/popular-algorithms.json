@@ -1,0 +1,319 @@
+{
+  "source": "https://www.speedcubedb.com/a/3x3",
+  "retrieved": "2026-12-06",
+  "selection": "Highest community vote count per case; first listed wins ties.",
+  "cases": {
+    "oll-1": {
+      "algorithm": "R U2 R2 F R F' U2 R' F R F'",
+      "votes": 151
+    },
+    "oll-2": {
+      "algorithm": "y' R U' R2 D' r U r' D R2 U R'",
+      "votes": 90
+    },
+    "oll-3": {
+      "algorithm": "y' f R U R' U' f' U' F R U R' U' F'",
+      "votes": 43
+    },
+    "oll-4": {
+      "algorithm": "y' R' F2 R2 U2 R' F' R U2 R2 F2 R",
+      "votes": 43
+    },
+    "oll-5": {
+      "algorithm": "r' U2 R U R' U r",
+      "votes": 81
+    },
+    "oll-6": {
+      "algorithm": "r U2 R' U' R U' r'",
+      "votes": 87
+    },
+    "oll-7": {
+      "algorithm": "r U R' U R U2 r'",
+      "votes": 78
+    },
+    "oll-8": {
+      "algorithm": "y2 r' U' R U' R' U2 r",
+      "votes": 54
+    },
+    "oll-9": {
+      "algorithm": "y R U R' U' R' F R2 U R' U' F'",
+      "votes": 90
+    },
+    "oll-10": {
+      "algorithm": "R U R' U R' F R F' R U2 R'",
+      "votes": 59
+    },
+    "oll-11": {
+      "algorithm": "r' R2 U R' U R U2 R' U M'",
+      "votes": 46
+    },
+    "oll-12": {
+      "algorithm": "y' M' R' U' R U' R' U2 R U' M",
+      "votes": 37
+    },
+    "oll-13": {
+      "algorithm": "F U R U2 R' U' R U R' F'",
+      "votes": 48
+    },
+    "oll-14": {
+      "algorithm": "R' F R U R' F' R F U' F'",
+      "votes": 57
+    },
+    "oll-15": {
+      "algorithm": "r' U' r R' U' R U r' U r",
+      "votes": 41
+    },
+    "oll-16": {
+      "algorithm": "r U r' R U R' U' r U' r'",
+      "votes": 77
+    },
+    "oll-17": {
+      "algorithm": "R U R' U R' F R F' U2 R' F R F'",
+      "votes": 59
+    },
+    "oll-18": {
+      "algorithm": "y R U2 R2 F R F' U2 M' U R U' r'",
+      "votes": 43
+    },
+    "oll-19": {
+      "algorithm": "y S' R U R' S U' R' F R F'",
+      "votes": 49
+    },
+    "oll-20": {
+      "algorithm": "r U R' U' M2 U R U' R' U' M'",
+      "votes": 58
+    },
+    "oll-21": {
+      "algorithm": "R U R' U R U' R' U R U2 R'",
+      "votes": 84
+    },
+    "oll-22": {
+      "algorithm": "R U2 R2 U' R2 U' R2 U2 R",
+      "votes": 101
+    },
+    "oll-23": {
+      "algorithm": "R2 D R' U2 R D' R' U2 R'",
+      "votes": 106
+    },
+    "oll-24": {
+      "algorithm": "r U R' U' r' F R F'",
+      "votes": 118
+    },
+    "oll-25": {
+      "algorithm": "R U2 R D R' U2 R D' R2",
+      "votes": 98
+    },
+    "oll-26": {
+      "algorithm": "y R U2 R' U' R U' R'",
+      "votes": 84
+    },
+    "oll-27": {
+      "algorithm": "R U R' U R U2 R'",
+      "votes": 113
+    },
+    "oll-28": {
+      "algorithm": "r U R' U' M U R U' R'",
+      "votes": 113
+    },
+    "oll-29": {
+      "algorithm": "r2 D' r U r' D r2 U' r' U' r",
+      "votes": 60
+    },
+    "oll-30": {
+      "algorithm": "y2 F U R U2 R' U' R U2 R' U' F'",
+      "votes": 49
+    },
+    "oll-31": {
+      "algorithm": "R' U' F U R U' R' F' R",
+      "votes": 80
+    },
+    "oll-32": {
+      "algorithm": "S R U R' U' R' F R f'",
+      "votes": 75
+    },
+    "oll-33": {
+      "algorithm": "R U R' U' R' F R F'",
+      "votes": 118
+    },
+    "oll-34": {
+      "algorithm": "y f R f' U' r' U' R U M'",
+      "votes": 80
+    },
+    "oll-35": {
+      "algorithm": "R U2 R2 F R F' R U2 R'",
+      "votes": 57
+    },
+    "oll-36": {
+      "algorithm": "y R U R2 F' U' F U R2 U2 R'",
+      "votes": 59
+    },
+    "oll-37": {
+      "algorithm": "F R' F' R U R U' R'",
+      "votes": 80
+    },
+    "oll-38": {
+      "algorithm": "R U R' U R U' R' U' R' F R F'",
+      "votes": 93
+    },
+    "oll-39": {
+      "algorithm": "y' f' r U r' U' r' F r S",
+      "votes": 47
+    },
+    "oll-40": {
+      "algorithm": "y R' F R U R' U' F' U R",
+      "votes": 70
+    },
+    "oll-41": {
+      "algorithm": "y2 R U R' U R U2 R' F R U R' U' F'",
+      "votes": 55
+    },
+    "oll-42": {
+      "algorithm": "R' U' R U' R' U2 R F R U R' U' F'",
+      "votes": 42
+    },
+    "oll-43": {
+      "algorithm": "y R' U' F' U F R",
+      "votes": 65
+    },
+    "oll-44": {
+      "algorithm": "f R U R' U' f'",
+      "votes": 76
+    },
+    "oll-45": {
+      "algorithm": "F R U R' U' F'",
+      "votes": 105
+    },
+    "oll-46": {
+      "algorithm": "R' U' R' F R F' U R",
+      "votes": 77
+    },
+    "oll-47": {
+      "algorithm": "y' F R' F' R U2 R U' R' U R U2 R'",
+      "votes": 41
+    },
+    "oll-48": {
+      "algorithm": "F R U R' U' R U R' U' F'",
+      "votes": 75
+    },
+    "oll-49": {
+      "algorithm": "y2 r U' r2 U r2 U r2 U' r",
+      "votes": 60
+    },
+    "oll-50": {
+      "algorithm": "r' U r2 U' r2 U' r2 U r'",
+      "votes": 52
+    },
+    "oll-51": {
+      "algorithm": "y2 F U R U' R' U R U' R' F'",
+      "votes": 66
+    },
+    "oll-52": {
+      "algorithm": "y2 R' F' U' F U' R U R' U R",
+      "votes": 58
+    },
+    "oll-53": {
+      "algorithm": "r' U' R U' R' U R U' R' U2 r",
+      "votes": 34
+    },
+    "oll-54": {
+      "algorithm": "r U R' U R U' R' U R U2 r'",
+      "votes": 46
+    },
+    "oll-55": {
+      "algorithm": "y R' F U R U' R2 F' R2 U R' U' R",
+      "votes": 45
+    },
+    "oll-56": {
+      "algorithm": "r U r' U R U' R' U R U' R' r U' r'",
+      "votes": 34
+    },
+    "oll-57": {
+      "algorithm": "R U R' U' M' U R U' r'",
+      "votes": 97
+    },
+    "pll-aa": {
+      "algorithm": "x R' U R' D2 R U' R' D2 R2 x'",
+      "votes": 203
+    },
+    "pll-ab": {
+      "algorithm": "x R2 D2 R U R' D2 R U' R x'",
+      "votes": 164
+    },
+    "pll-e": {
+      "algorithm": "y x' R U' R' D R U R' D' R U R' D R U' R' D' x",
+      "votes": 167
+    },
+    "pll-f": {
+      "algorithm": "y R' U' F' R U R' U' R' F R2 U' R' U' R U R' U R",
+      "votes": 197
+    },
+    "pll-ga": {
+      "algorithm": "R2 U R' U R' U' R U' R2 D U' R' U R D'",
+      "votes": 119
+    },
+    "pll-gb": {
+      "algorithm": "D R' U' R U D' R2 U R' U R U' R U' R2",
+      "votes": 147
+    },
+    "pll-gc": {
+      "algorithm": "R2 U' R U' R U R' U R2 D' U R U' R' D",
+      "votes": 104
+    },
+    "pll-gd": {
+      "algorithm": "R U R' U' D R2 U' R U' R' U R' U R2 D'",
+      "votes": 109
+    },
+    "pll-h": {
+      "algorithm": "M2 U M2 U2 M2 U M2",
+      "votes": 146
+    },
+    "pll-ja": {
+      "algorithm": "y2 x R2 F R F' R U2 r' U r U2 x'",
+      "votes": 149
+    },
+    "pll-jb": {
+      "algorithm": "R U R' F' R U R' U' R' F R2 U' R'",
+      "votes": 215
+    },
+    "pll-na": {
+      "algorithm": "R U R' U R U R' F' R U R' U' R' F R2 U' R' U2 R U' R'",
+      "votes": 155
+    },
+    "pll-nb": {
+      "algorithm": "R' U R U' R' F' U' F R U R' F R' F' R U' R",
+      "votes": 128
+    },
+    "pll-ra": {
+      "algorithm": "y R U' R' U' R U R D R' U' R D' R' U2 R'",
+      "votes": 153
+    },
+    "pll-rb": {
+      "algorithm": "R' U2 R U2 R' F R U R' U' R' F' R2",
+      "votes": 114
+    },
+    "pll-t": {
+      "algorithm": "R U R' U' R' F R2 U' R' U' R U R' F'",
+      "votes": 226
+    },
+    "pll-ua": {
+      "algorithm": "y2 M2 U M U2 M' U M2",
+      "votes": 137
+    },
+    "pll-ub": {
+      "algorithm": "y2 M2 U' M U2 M' U' M2",
+      "votes": 131
+    },
+    "pll-v": {
+      "algorithm": "R' U R' U' R D' R' D R' U D' R2 U' R2 D R2",
+      "votes": 107
+    },
+    "pll-y": {
+      "algorithm": "F R U' R' U' R U R' F' R U R' U' R' F R F'",
+      "votes": 172
+    },
+    "pll-z": {
+      "algorithm": "M' U' M2 U' M2 U' M' U2 M2",
+      "votes": 94
+    }
+  }
+}
