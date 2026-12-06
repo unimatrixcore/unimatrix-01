@@ -73,12 +73,19 @@ import {
   canvasSyntheticEchoInputSchema,
   canvasSyntheticEchoSchema,
   canvasStatusContract,
+  type ApiContract,
 } from "@unimatrix/shared";
-import Fastify, { LogController, type FastifyInstance, type FastifyRequest } from "fastify";
+import Fastify, {
+  LogController,
+  type FastifyInstance,
+  type FastifyRequest,
+  type RouteHandlerMethod,
+} from "fastify";
 import { z } from "zod";
 
 import type { CanvasConfig } from "./config.js";
 import { createCanvasCredentialLoader } from "./credentials.js";
+import { registerCanvasOpenApi, canvasOpenApiRoute } from "./openapi.js";
 import { echoSynthetic } from "./synthetic.js";
 
 export interface BuildCanvasAppOptions {
@@ -234,182 +241,132 @@ export function buildApp(
   }
 
   app.get("/health", { config: { rateLimit: false } }, () => ({ status: "ok" }));
-  app.route({
-    method: canvasStatusContract.method,
-    url: canvasStatusContract.path,
-    preHandler: (request) => authenticate(request, "canvas:status"),
-    handler: () => connection.status(),
-  });
-  app.route({
-    method: canvasCoursesContract.method,
-    url: canvasCoursesContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+  registerCanvasOpenApi(app);
+  app.register((http, _options, done) => {
+    function route(
+      contract: ApiContract,
+      capability: "canvas:read" | "canvas:status",
+      handler: RouteHandlerMethod,
+    ): void {
+      http.route({
+        ...canvasOpenApiRoute(contract, capability),
+        preHandler: (request) => authenticate(request, capability),
+        handler,
+      });
+    }
+    route(canvasStatusContract, "canvas:status", () => connection.status());
+    route(canvasCoursesContract, "canvas:read", async (request) =>
       canvasCoursesSchema.parse(
         await courses.list(query(canvasCoursesQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasConnectionStatusContract.method,
-    url: canvasConnectionStatusContract.path,
-    preHandler: (request) => authenticate(request, "canvas:status"),
-    handler: () => connection.status(),
-  });
-  app.route({
-    method: canvasCourseContract.method,
-    url: canvasCourseContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasConnectionStatusContract, "canvas:status", () => connection.status());
+    route(canvasCourseContract, "canvas:read", async (request) =>
       canvasCourseResponseSchema.parse(
         await courses.get(query(canvasCourseQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasAssignmentsContract.method,
-    url: canvasAssignmentsContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasAssignmentsContract, "canvas:read", async (request) =>
       canvasAssignmentsSchema.parse(
         await assignments.list(query(canvasAssignmentsQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasAssignmentContract.method,
-    url: canvasAssignmentContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasAssignmentContract, "canvas:read", async (request) =>
       canvasAssignmentResponseSchema.parse(
         await assignments.get(query(canvasAssignmentQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasSubmissionContract.method,
-    url: canvasSubmissionContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasSubmissionContract, "canvas:read", async (request) =>
       canvasSubmissionResponseSchema.parse(
         await assignments.submission(query(canvasSubmissionQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasGradesContract.method,
-    url: canvasGradesContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasGradesContract, "canvas:read", async (request) =>
       canvasGradesResponseSchema.parse(
         await assignments.grades(query(canvasGradesQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasAgendaContract.method,
-    url: canvasAgendaContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasAgendaContract, "canvas:read", async (request) =>
       canvasAgendaSchema.parse(
         await agenda.get(query(canvasAgendaQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasSyllabusContract.method,
-    url: canvasSyllabusContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasSyllabusContract, "canvas:read", async (request) =>
       canvasSyllabusResponseSchema.parse(
         await reading.syllabus(query(canvasSyllabusQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasAnnouncementsContract.method,
-    url: canvasAnnouncementsContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasAnnouncementsContract, "canvas:read", async (request) =>
       canvasAnnouncementsSchema.parse(
         await reading.announcements(query(canvasAnnouncementsQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasPagesContract.method,
-    url: canvasPagesContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasPagesContract, "canvas:read", async (request) =>
       canvasPagesSchema.parse(
         await reading.pages(query(canvasPagesQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasPageContract.method,
-    url: canvasPageContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasPageContract, "canvas:read", async (request) =>
       canvasPageResponseSchema.parse(
         await reading.page(query(canvasPageQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasModulesContract.method,
-    url: canvasModulesContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasModulesContract, "canvas:read", async (request) =>
       canvasModulesSchema.parse(
         await reading.modules(query(canvasModulesQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasModuleItemsContract.method,
-    url: canvasModuleItemsContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasModuleItemsContract, "canvas:read", async (request) =>
       canvasModuleItemsSchema.parse(
         await reading.moduleItems(query(canvasModuleItemsQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasFilesContract.method,
-    url: canvasFilesContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasFilesContract, "canvas:read", async (request) =>
       canvasFilesSchema.parse(
         await reading.files(query(canvasFilesQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
-  });
-  app.route({
-    method: canvasFileContract.method,
-    url: canvasFileContract.path,
-    preHandler: (request) => authenticate(request, "canvas:read"),
-    handler: async (request) =>
+    );
+    route(canvasFileContract, "canvas:read", async (request) =>
       canvasFileResponseSchema.parse(
         await reading.file(query(canvasFileQuerySchema, request.query), {
           caller: callers.get(request)!,
         }),
       ),
+    );
+    http.get(
+      "/api/v1/openapi.json",
+      { preHandler: (request) => authenticate(request, "canvas:read") },
+      () => app.swagger(),
+    );
+    done();
   });
   registerMcpRoutes(app, {
     name: "canvas",

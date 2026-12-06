@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@fastify/rate-limit": "^11.2.0",
+    "@fastify/swagger": "^9.7.0",
     "@unimatrix/auth": "workspace:*",
     "@unimatrix/canvas": "workspace:*",
     "@unimatrix/secrets": "workspace:*",

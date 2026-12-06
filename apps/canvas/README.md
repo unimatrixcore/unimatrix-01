@@ -142,6 +142,50 @@ found that an already-issued JWT remains usable after its refresh grant is revok
 [the acceptance evidence](PROOF.md) before adding coursework workflows. Changing provider,
 token format or substituting local keys requires an owner decision.
 
+## Call the HTTP API
+
+Use `GET /api/v1/openapi.json` with a resource-bound API key carrying `canvas:read` to
+retrieve the OpenAPI 3.1 document from the service. Supply the service origin as
+`CANVAS_API_URL` and load `CANVAS_API_KEY` from your credential store. The key identifies
+the caller to this service. It is separate from the Canvas integration token.
+
+```sh
+printf 'Authorization: Bearer %s\n' "$CANVAS_API_KEY" |
+  curl --silent --show-error --fail-with-body --header @- \
+    "$CANVAS_API_URL/api/v1/courses?limit=1"
+```
+
+The generic API client validates the response against the same contract used by the service:
+
+```ts
+import { createApiClient } from "@unimatrix/api-client";
+import { canvasCoursesContract } from "@unimatrix/shared";
+
+const client = createApiClient({
+  baseUrl: process.env.CANVAS_API_URL!,
+  getAuthToken: () => process.env.CANVAS_API_KEY,
+});
+const first = await client.request(canvasCoursesContract, { query: { limit: 1 } });
+if (first.continuation) {
+  const next = await client.request(canvasCoursesContract, {
+    query: { limit: 1, cursor: first.continuation },
+  });
+  console.log(next.courses);
+}
+```
+
+Continue with the same filters and limit, keeping earlier chunks. HTTP 200 can contain
+partial coverage, warnings or truncated documents. Use the returned document ID and offset
+to continue text, and check sources before inferring that an empty list means no results.
+Send `courseIds` as one URL-encoded JSON array of ID strings. Query refinements such as
+selector-dependent page IDs and paired document continuation fields are enforced by the
+service in addition to the parameter schemas. The generic client encodes query arrays for you.
+
+Inspect `error.code` and `requestId` on failure (`code` and `requestId` on `ApiClientError`).
+A 401 rejects the caller API key. A 403 denies access; distinguish caller capability denial
+from `CANVAS_COURSE_FORBIDDEN` by code. A 502 with `CANVAS_CREDENTIAL_REJECTED` indicates
+Canvas rejected the stored integration token. On 429, respect `Retry-After` before retrying.
+
 ## Connection access and replacement
 
 Provision and rotate `integrations/canvas/access-token` through Admin Secrets, in the

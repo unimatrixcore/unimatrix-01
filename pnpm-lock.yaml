@@ -325,6 +325,9 @@ importers:
       '@fastify/rate-limit':
         specifier: ^11.2.0
         version: 11.2.0
+      '@fastify/swagger':
+        specifier: ^9.7.0
+        version: 9.7.0
       '@unimatrix/auth':
         specifier: workspace:*
         version: link:../../packages/auth
