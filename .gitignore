@@ -15,9 +15,6 @@ dist/
 build/
 coverage/
 bin/
-!packages/poker-native/src/bin/
-packages/poker-native/src/bin/*
-!packages/poker-native/src/bin/ocr-visible-runs.rs
 obj/
 apps/web/test-results/
 apps/cflop/test-results/
@@ -100,10 +97,4 @@ lab/prototypes/*
 # Native desktop build outputs and local migration evidence.
 **/target/
 **/gen/schemas/
-apps/poker/test-results/
-apps/poker/playwright-report/
-apps/poker-assistant/test-results/
-apps/poker-assistant/playwright-report/
 .orchestration/
-apps/poker/.test-browser-dist/
-apps/poker-assistant/.test-browser-dist/
