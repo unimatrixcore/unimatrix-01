@@ -221,6 +221,67 @@ store denial and serialization. Actual Canvas permissions remain unverified unti
 representative live reads and comparison with the owner's Canvas UI. Deployment and school
 API requests require their separate release task.
 
+## Deployment preparation
+
+The selected production resource is `https://canvas.unimatrix-01.dev/mcp`.
+Set `CANVAS_RESOURCE_URL` to that exact value and include `canvas.unimatrix-01.dev`
+in `CANVAS_ALLOWED_HOSTS`. Set `CANVAS_ALLOWED_ORIGINS` to the hostnames of the
+browser clients being admitted. Preserve the raw Host through the HTTPS proxy;
+the service does not trust forwarded headers. Route to container port 3001.
+Configure the same resource in Clerk issuance and client registration.
+
+Use the generated `infra/docker/canvas-compose.yaml` with a published immutable
+image tag. The external `dokploy-network` carries proxy traffic and
+`unimatrix-secrets` carries pinned HTTPS store access. Both must exist before
+startup. The generated store URL uses the secrets service's certificate hostname.
+The Canvas service does not publish host ports or mount persistent storage;
+credential replacement remains in Admin Secrets, while restart invalidates
+in-memory caches and continuations. Its health is private in the deployment catalog.
+
+Provision every required setting above before starting the stack. The compose
+file declares Clerk values through the existing platform secret registry; apply
+those declarations through the deployment service's scoped secrets workflow.
+Supply the dedicated `SECRETS_CANVAS_READ_TOKEN` as bootstrap configuration,
+independently of the platform secrets being resolved. Never provision the upstream
+Canvas token into container environment variables: only the store contains
+`integrations/canvas/access-token`.
+
+Recover a rejected Canvas token by rotating that Admin Integrations entry while
+preserving the configured Canvas user ID. If the replacement belongs to another
+account, connection reads fail with `CANVAS_ACCOUNT_MISMATCH`. Recover store denial
+by issuing a replacement read token scoped to `integrations/canvas/`, updating
+bootstrap configuration and restarting the service. Revoking that store token
+stops subsequent credential reads; revoking an HTTP API key stops that caller;
+revoking the upstream token stops Canvas access for every caller. OAuth grant
+revocation has the issued-JWT limitation recorded in [PROOF.md](PROOF.md).
+These actions are independent; none substitutes for the others.
+
+Build and exercise the container locally with synthetic configuration:
+
+```sh
+docker build --file apps/canvas/Dockerfile --tag unimatrix-canvas:ci .
+node infra/scripts/check-canvas-serving.mjs unimatrix-canvas:ci
+```
+
+The image check starts the production entrypoint without network access and
+checks non-root execution, the image healthcheck, resource discovery and anonymous
+HTTP/MCP rejection. It does not establish provider authentication or Canvas access.
+`Images (canvas)` runs that check in CI; publication runs on the existing release path.
+
+Production deployment and acceptance remain pending. Before activation, record
+the stable Clerk owner and Canvas account IDs, proxy Host/Origin settings and
+institution/policy status. Then separately authorize deployment and school reads.
+Compare representative coursework and reading results with the owner's Canvas UI,
+exercise both real MCP clients and scripts through the production proxy, and
+verify rotation, revocation, account mismatch and restart recovery. Keep those
+observations separate from synthetic socket and image results in `PROOF.md`.
+
+Onboard the Canvas Compose service before merging deployment activation. CI's
+release executor refuses the entire selected release if any app lacks a unique
+Dokploy mapping. Follow [Reconcile create](../deploy/README.md#reconcile-create)
+with declarations containing Canvas, then provision its runtime values and route.
+Creating the declaration or publishing the image does not create that mapping.
+
 ## External acceptance
 
 Choose the temporary HTTPS endpoint before configuring external infrastructure. Bind its
