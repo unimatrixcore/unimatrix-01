@@ -17,12 +17,7 @@ test("generated Cargo workspace coexists with the repository workspace", async (
       path.join(root, "Cargo.toml"),
       await readFile(path.join(repository, "Cargo.toml")),
     );
-    for (const [directory, target] of [
-      ["packages/desktop-runtime", "lib.rs"],
-      ["packages/poker-native", "lib.rs"],
-      ["apps/poker/src-tauri", "main.rs"],
-      ["apps/poker-assistant/src-tauri", "main.rs"],
-    ]) {
+    for (const [directory, target] of [["packages/desktop-runtime", "lib.rs"]]) {
       await mkdir(path.join(root, directory, "src"), { recursive: true });
       await writeFile(
         path.join(root, directory, "Cargo.toml"),
@@ -65,14 +60,7 @@ test("generated Cargo workspace coexists with the repository workspace", async (
     const memberNames = rootMetadata.packages
       .filter((entry) => rootMetadata.workspace_members.includes(entry.id))
       .map((entry) => entry.name);
-    for (const name of [
-      "unimatrix-desktop",
-      "poker-native",
-      "unimatrix-poker",
-      "unimatrix-poker-assistant",
-    ]) {
-      assert.ok(memberNames.includes(name));
-    }
+    assert.deepEqual(memberNames, ["unimatrix-desktop"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
