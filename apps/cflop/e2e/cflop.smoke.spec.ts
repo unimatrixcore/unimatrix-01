@@ -109,6 +109,8 @@ test("the algorithm set carries from Learn to Drill", async ({ page }) => {
     .getByRole("radio", { name: "PLL" })
     .click();
 
+  await expect(main.getByText("M2 U M U2 M' U M2", { exact: true })).toBeVisible();
+
   await gotoRoute(page, "/drill");
 
   await expect(
