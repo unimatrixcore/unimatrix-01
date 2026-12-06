@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { pokerGameplayLegacyProvenanceSchema } from "./poker-gameplay-lists";
+import { pokerGameplayLegacyProvenanceSchema } from "./poker-gameplay-lists.js";
 
 const id = z.string().min(1).max(256);
 const count = z.number().int().nonnegative();
