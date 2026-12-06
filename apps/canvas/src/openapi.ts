@@ -1,12 +1,7 @@
 import swagger from "@fastify/swagger";
-import type { ApiContract } from "@unimatrix/shared";
+import { canvasErrorSchema, canvasPageLimitSchema, type ApiContract } from "@unimatrix/shared";
 import type { FastifyInstance, RouteOptions } from "fastify";
 import { z } from "zod";
-
-const errors = z.strictObject({
-  error: z.strictObject({ code: z.string(), message: z.string(), statusCode: z.number().int() }),
-  requestId: z.string(),
-});
 
 function project(schema: z.ZodType, io: "input" | "output") {
   const projected = z.toJSONSchema(schema, { io });
@@ -17,6 +12,7 @@ function project(schema: z.ZodType, io: "input" | "output") {
 function projectQuery(schema: z.ZodType) {
   const projected = project(schema, "input");
   const properties = projected.properties;
+  if (properties?.limit) properties.limit = project(canvasPageLimitSchema, "output");
   if (properties?.courseIds && typeof properties.courseIds === "object") {
     const wire = properties.courseIds.anyOf?.find(
       (alternative) => typeof alternative === "object" && alternative.type === "string",
@@ -69,7 +65,7 @@ export function canvasOpenApiRoute(
           response: {
             200: project(contract.responseSchema, "output"),
             default: {
-              ...project(errors, "output"),
+              ...project(canvasErrorSchema, "output"),
               description: "Request failed; inspect error.code and requestId.",
             },
           },

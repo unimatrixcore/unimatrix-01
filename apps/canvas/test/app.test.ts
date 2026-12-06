@@ -1616,6 +1616,11 @@ void test("protected OpenAPI describes HTTP query, success and error payloads fr
   assert.equal(agenda.parameters?.find(({ name }) => name === "courseIds")?.schema.type, "string");
   assert.equal(agenda.parameters?.find(({ name }) => name === "start")?.required, true);
   const courses = spec.paths[canvasCoursesContract.path]!.get;
+  assert.deepEqual(courses.parameters?.find(({ name }) => name === "limit")?.schema, {
+    type: "integer",
+    minimum: 1,
+    maximum: 100,
+  });
   const wireSchema = courses.responses["200"]!.content["application/json"].schema;
   assert.match(JSON.stringify(wireSchema), /"continuation"/u);
   const errorSchema = courses.responses.default!.content["application/json"].schema;

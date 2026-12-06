@@ -10,11 +10,13 @@ const flag = z.union([
 ]);
 const filters = { concluded: flag.optional(), fresh: flag.optional() };
 
+export const canvasPageLimitSchema = z.number().int().min(1).max(100);
+
 export const canvasCoursesQuerySchema = z.strictObject({
   ...filters,
   limit: z
     .union([z.number(), z.string().regex(/^\d+$/u).transform(Number)])
-    .pipe(z.number().int().min(1).max(100))
+    .pipe(canvasPageLimitSchema)
     .optional(),
   cursor: z
     .string()
