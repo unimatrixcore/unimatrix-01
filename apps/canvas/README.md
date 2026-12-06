@@ -109,7 +109,7 @@ Required boot settings:
 | --- | --- |
 | `CANVAS_USER_ID` | Exact positive decimal Canvas user ID, independent of the Clerk subject; preserve it as a string |
 | `SECRETS_BASE_URL` | HTTPS origin of the private secrets service |
-| `SECRETS_CANVAS_READ_TOKEN` | Dedicated store token with `read` capability scoped to `integrations/canvas/` |
+| `SECRETS_CANVAS_READ_TOKEN` | Dedicated store token with `read` capability scoped to `integrations/canvas` |
 | `SECRETS_TLS_CERT_BASE64` | Base64 PEM certificate pinned for the secrets service, with matching hostname |
 | `CANVAS_OWNER_USER_ID` | Stable Clerk `user_…` subject |
 | `CANVAS_RESOURCE_URL` | Canonical external HTTPS URL ending in `/mcp` |
@@ -191,7 +191,7 @@ Canvas rejected the stored integration token. On 429, respect `Retry-After` befo
 Provision and rotate `integrations/canvas/access-token` through Admin Secrets, in the
 Integrations tier. Preserve the existing entry's name. Issue the bootstrap store token
 using the secrets service's `service-token issue` command with a distinct operator name,
-`--scope integrations/canvas/ --capability read`; deliver its output through deployment
+`--scope integrations/canvas --capability read`; deliver its output through deployment
 secret configuration. Never use an Admin management token or the API's integration-read
 token here. Token scope is enforced by the store; Canvas requests only the declared name.
 The bootstrap token, Clerk caller credentials and Canvas access token have separate
@@ -249,7 +249,7 @@ Canvas token into container environment variables: only the store contains
 Recover a rejected Canvas token by rotating that Admin Integrations entry while
 preserving the configured Canvas user ID. If the replacement belongs to another
 account, connection reads fail with `CANVAS_ACCOUNT_MISMATCH`. Recover store denial
-by issuing a replacement read token scoped to `integrations/canvas/`, updating
+by issuing a replacement read token scoped to `integrations/canvas`, updating
 bootstrap configuration and restarting the service. Revoking that store token
 stops subsequent credential reads; revoking an HTTP API key stops that caller;
 revoking the upstream token stops Canvas access for every caller. OAuth grant
