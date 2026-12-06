@@ -26,3 +26,4 @@ export * from "./poker-training.js";
 
 export * from "./poker-workspace.js";
 export * from "./poker-ocr-values.js";
+export * from "./canvas-error.js";

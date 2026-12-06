@@ -56,7 +56,7 @@ interface Response {
   text: string;
 }
 
-async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
+async function fixture(t: { after: (cleanup: () => Promise<void>) => void }, listen = true) {
   const records = new Map<string, ServicePrincipal>();
   const failures = new Map<string, Error>();
   const calls: Array<{ kind: string; token: string; required: readonly string[] }> = [];
@@ -369,10 +369,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
     },
   });
   t.after(() => app.close());
-  await app.listen({ host: "127.0.0.1", port: 0 });
-  const address = app.server.address();
-  assert.ok(address && typeof address !== "string");
-  const port = address.port;
+  if (listen) await app.listen({ host: "127.0.0.1", port: 0 });
 
   async function send(
     path: string,
@@ -380,11 +377,13 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
     body?: unknown,
     extraHeaders: Record<string, string> = {},
   ): Promise<Response> {
+    const address = app.server.address();
+    assert.ok(address && typeof address !== "string");
     return new Promise((resolve, reject) => {
       const req = request(
         {
           hostname: "127.0.0.1",
-          port,
+          port: address.port,
           path,
           method: body === undefined ? "GET" : "POST",
           headers: {
@@ -465,7 +464,7 @@ async function fixture(t: { after: (cleanup: () => Promise<void>) => void }) {
   };
 }
 
-function decoded(response: Response): unknown {
+function decoded(response: Pick<Response, "text">): unknown {
   const data = response.text.startsWith("event:")
     ? response.text
         .split("\n")
@@ -890,29 +889,23 @@ void test("bounded shared queries reject invalid HTTP and MCP selectors", async 
   assert.equal(upstream.calls, 0);
 });
 
-void test("generic API-client requests consume the shared course contracts", async (t) => {
+void test("generic API-client requests consume the shared course contracts over HTTP", async (t) => {
   const { app } = await fixture(t);
+  const address = app.server.address();
+  assert.ok(address && typeof address !== "string");
   const client = createApiClient({
-    baseUrl: "http://canvas.example",
+    baseUrl: `http://127.0.0.1:${address.port}`,
     getAuthToken: () => "api-full",
-    fetch: async (input, init) => {
-      const response = await app.inject({
-        method: "GET",
-        url: new URL(input).pathname + new URL(input).search,
-        headers: { ...init?.headers, host: "canvas.example" },
-      });
-      return {
-        ok: response.statusCode >= 200 && response.statusCode < 300,
-        status: response.statusCode,
-        json: () => Promise.resolve<unknown>(response.json()),
-        text: () => Promise.resolve(response.body),
-      };
-    },
   });
-  const list = await client.request(canvasCoursesContract, {
-    query: { concluded: true, limit: 1 },
+  const query = { concluded: true, limit: 1 };
+  const first = await client.request(canvasCoursesContract, { query });
+  assert.equal(first.courses.length, 1);
+  assert.ok(first.continuation);
+  const next = await client.request(canvasCoursesContract, {
+    query: { ...query, cursor: first.continuation },
   });
-  assert.equal(list.courses.length, 1);
+  assert.equal(next.courses.length, 1);
+  assert.notEqual(first.courses[0]!.id, next.courses[0]!.id);
   const detail = await client.request(canvasCourseContract, { query: { courseId: "41" } });
   assert.equal(detail.course.id, "41");
 });
@@ -1586,4 +1579,56 @@ void test("page document continuation crosses interfaces and locked text stays u
   assert.equal(locked.page.lockedForUser, true);
   assert.equal(locked.page.availability, "unavailable");
   assert.equal(locked.page.document, null);
+});
+
+void test("protected OpenAPI describes HTTP query, success and error payloads from the shared contracts", async (t) => {
+  const { app, upstream } = await fixture(t, false);
+  const send = async (url: string, key?: string): Promise<Pick<Response, "status" | "text">> => {
+    const response = await app.inject({
+      url,
+      ...(key ? { headers: { authorization: `Bearer ${key}` } } : {}),
+    });
+    return { status: response.statusCode, text: response.body };
+  };
+  const path = "/api/v1/openapi.json";
+  assert.equal((await send(path)).status, 401);
+  const response = await send(path, "api-full");
+  assert.equal(response.status, 200, response.text);
+  assert.equal(upstream.calls, 0);
+  const spec = decoded(response) as {
+    openapi: string;
+    paths: Record<
+      string,
+      {
+        get: {
+          parameters?: Array<{ name: string; required: boolean; schema: { type?: string } }>;
+          security: unknown;
+          responses: Record<string, { content: { "application/json": { schema: unknown } } }>;
+        };
+      }
+    >;
+  };
+  assert.equal(spec.openapi, "3.1.0");
+  assert.ok(!spec.paths[path]);
+  assert.ok(!spec.paths["/mcp"]);
+  const agenda = spec.paths["/api/v1/agenda"]!.get;
+  assert.deepEqual(agenda.security, [{ canvasKey: [] }]);
+  assert.equal(agenda.parameters?.find(({ name }) => name === "courseIds")?.schema.type, "string");
+  assert.equal(agenda.parameters?.find(({ name }) => name === "start")?.required, true);
+  const courses = spec.paths[canvasCoursesContract.path]!.get;
+  assert.deepEqual(courses.parameters?.find(({ name }) => name === "limit")?.schema, {
+    type: "integer",
+    minimum: 1,
+    maximum: 100,
+  });
+  const wireSchema = courses.responses["200"]!.content["application/json"].schema;
+  assert.match(JSON.stringify(wireSchema), /"continuation"/u);
+  const errorSchema = courses.responses.default!.content["application/json"].schema;
+  assert.match(JSON.stringify(errorSchema), /"requestId"/u);
+  const malformed = await send("/api/v1/courses?limit=0", "api-full");
+  assert.equal(malformed.status, 400);
+  assert.match(malformed.text, /"code":"INVALID_REQUEST"/u);
+  const result = await send("/api/v1/courses?limit=1", "api-full");
+  assert.equal(result.status, 200);
+  assert.equal(canvasCoursesContract.responseSchema.parse(decoded(result)).courses.length, 1);
 });
