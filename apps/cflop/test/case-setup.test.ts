@@ -45,7 +45,7 @@ describe("getCaseSetup - PLL cases carrying a net whole-cube rotation", () => {
   // where undoing the rotation *after* inverting the algorithm (rather than pre-rotating
   // before inverting) previously produced a state with a corner cycled between the last layer
   // and the bottom two layers, which is impossible for a genuine PLL algorithm. The strings
-  // are the shipped primaries for those cases; `netRotationFor` is what makes them work.
+  // exercise rotation-carrying algorithms for those cases; `netRotationFor` is what makes them work.
   const rotationCarryingCases = [
     ["Aa", "y x (R' U R') D2 (R U' R') D2 R2 x'"],
     ["Ab", "y2 x R2 D2 (R U R') D2 (R U' R) x'"],
