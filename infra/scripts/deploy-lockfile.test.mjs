@@ -178,7 +178,17 @@ test("uncertain lockfile structures and dependency forms throw rather than omit 
 
 test("current deployable apps' canonical lockfile is supported without installed YAML tooling", () => {
   const text = readFileSync(new URL("../../pnpm-lock.yaml", import.meta.url), "utf8");
-  for (const app of ["admin", "api", "auth", "cflop", "deploy", "secrets", "status", "web"]) {
+  for (const app of [
+    "admin",
+    "api",
+    "auth",
+    "canvas",
+    "cflop",
+    "deploy",
+    "secrets",
+    "status",
+    "web",
+  ]) {
     assert.doesNotThrow(() => deploymentLockfileInputs(text, [`apps/${app}`]));
   }
 });

@@ -365,6 +365,9 @@ importers:
       '@unimatrix/config-typescript':
         specifier: workspace:*
         version: link:../../packages/config-typescript
+      '@unimatrix/deploy-config':
+        specifier: workspace:*
+        version: link:../../packages/deploy-config
       eslint:
         specifier: ^10.8.1
         version: 10.8.1(jiti@2.7.0)
