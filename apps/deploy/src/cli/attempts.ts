@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,6 +14,26 @@ import { DEPLOY_DESIRED_STATE } from "../reconcile/desired-state.gen.js";
 import type { DeployRuntimeEvidence } from "@unimatrix/shared";
 
 const USAGE = "Usage: attempts <cancel-unused|abandon> --manifest <path>";
+const MAX_MANIFEST_BYTES = 1_048_576;
+
+export function readDeploymentAttemptManifest(path: string): unknown {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_MANIFEST_BYTES) throw new Error("Invalid manifest file.");
+    const buffer = Buffer.alloc(MAX_MANIFEST_BYTES + 1);
+    let length = 0;
+    while (length < buffer.length) {
+      const count = readSync(fd, buffer, length, buffer.length - length, null);
+      if (count === 0) break;
+      length += count;
+    }
+    if (length > MAX_MANIFEST_BYTES) throw new Error("Invalid manifest file.");
+    return JSON.parse(buffer.subarray(0, length).toString("utf8")) as unknown;
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export interface DeploymentAttemptsCliDeps {
   store: DeploymentAttemptStore;
@@ -82,11 +102,7 @@ async function main(): Promise<void> {
     store = openDeploymentAttemptStore(path);
     const deps: DeploymentAttemptsCliDeps = {
       store,
-      readManifest: (manifestPath) => {
-        const stat = statSync(manifestPath);
-        if (!stat.isFile() || stat.size > 1_048_576) throw new Error("Invalid manifest file.");
-        return JSON.parse(readFileSync(manifestPath, "utf8")) as unknown;
-      },
+      readManifest: readDeploymentAttemptManifest,
       now: Date.now,
       write: (line) => process.stdout.write(`${line}\n`),
     };
