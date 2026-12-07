@@ -6,6 +6,8 @@ import type { DeployAttemptRecord, DeployRuntimeEvidence } from "@unimatrix/shar
 
 import { buildApp } from "../src/app.js";
 import { attemptDiagnosticLines } from "../src/attempts/logs.js";
+import { deploymentRecordSha256 } from "../src/attempts/abandonment.js";
+import { ATTEMPT_DEADLINE_MS } from "../src/attempts/model.js";
 import { openDeploymentAttemptStore } from "../src/attempts/store.js";
 import { loadDeployRuntimeConfig } from "../src/config.js";
 import { DokployClientError } from "../src/dokploy/transport.js";
@@ -1013,5 +1015,92 @@ void test("failed already-current reads preserve rejection and readonly retry se
     } finally {
       await f.app.close();
     }
+  }
+});
+
+void test("HTTP execution refuses an abandoned acknowledged attempt before returning an idempotent receipt", async () => {
+  const f = fixture();
+  try {
+    const now = Date.now();
+    const started = now - ATTEMPT_DEADLINE_MS - 2000;
+    const baseline = { containerId: "c".repeat(64), observedAt: started };
+    const record = f.attempts.intent(
+      {
+        repository: "unimatrixcore/unimatrix-01",
+        runId: "999999",
+        runAttempt: 1,
+        trigger: "ci",
+        app: "api",
+        image,
+      },
+      f.manage.record.id,
+      baseline,
+      started,
+    );
+    for (const stage of ["tag-write", "queue"] as const) {
+      f.attempts.report(
+        { attemptId: record.id, stage, result: "started" },
+        f.manage.record.id,
+        started + 1,
+      );
+      f.attempts.report(
+        { attemptId: record.id, stage, result: "acknowledged" },
+        f.manage.record.id,
+        started + 2,
+      );
+    }
+    const expired = f.attempts.get("api", record.id, now)!;
+    const current: DeployRuntimeEvidence = {
+      app: "api",
+      containerId: "d".repeat(64),
+      observedAt: now,
+      image: {
+        repository: image.repository,
+        platform: "linux/amd64",
+        digestKind: "manifest",
+        digest: `sha256:${"e".repeat(64)}`,
+      },
+      metadata: {
+        name: "api",
+        startedAt: now - 100,
+        health: "healthy",
+        imageTag: "f".repeat(40),
+        commit: "f".repeat(40),
+        commitSubject: null,
+      },
+    };
+    f.attempts.abandon(
+      {
+        version: 1,
+        app: "api",
+        attemptId: record.id,
+        repository: "unimatrixcore/unimatrix-01",
+        runId: "999999",
+        runAttempt: 1,
+        reporterId: f.manage.record.id,
+        recordSha256: deploymentRecordSha256(JSON.stringify(expired)),
+        operator: "host-operator",
+        reason: "Superseded after completed workflow and queue checks.",
+        expectedRuntime: {
+          containerId: current.containerId,
+          image: current.image,
+          commit: "f".repeat(40),
+        },
+        attestation: {
+          checkedAt: now,
+          originatingWorkflowFinished: true,
+          noRequestsInFlight: true,
+          noQueuedOrRunningDeployments: true,
+        },
+      },
+      [current],
+      now,
+    );
+    f.setEvidence([current]);
+    const response = await f.send("execute", { app: "api", attemptId: record.id });
+    assert.equal(response.statusCode, 409, response.body);
+    assert.deepEqual(f.calls, []);
+  } finally {
+    await f.app.close();
   }
 });

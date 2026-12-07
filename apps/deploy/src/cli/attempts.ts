@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { readFileSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -8,7 +8,12 @@ import {
   type DeploymentAttemptStore,
 } from "../attempts/store.js";
 
-const USAGE = "Usage: attempts cancel-unused --manifest <path>";
+import { abandonDeploymentAttemptSchema } from "../attempts/abandonment.js";
+import { createRuntimeEvidenceReader } from "../attempts/runtime-evidence.js";
+import { DEPLOY_DESIRED_STATE } from "../reconcile/desired-state.gen.js";
+import type { DeployRuntimeEvidence } from "@unimatrix/shared";
+
+const USAGE = "Usage: attempts <cancel-unused|abandon> --manifest <path>";
 
 export interface DeploymentAttemptsCliDeps {
   store: DeploymentAttemptStore;
@@ -43,18 +48,58 @@ export function runDeploymentAttemptsCli(
   }
 }
 
-function main(): void {
+export interface DeploymentAbandonmentCliDeps extends DeploymentAttemptsCliDeps {
+  readEvidence(): Promise<DeployRuntimeEvidence[]>;
+  declaredImages: ReadonlyMap<string, string>;
+}
+
+export async function runDeploymentAbandonmentCli(
+  argv: readonly string[],
+  deps: DeploymentAbandonmentCliDeps,
+): Promise<number> {
+  if (argv.length !== 3 || argv[0] !== "abandon" || argv[1] !== "--manifest" || !argv[2]?.trim()) {
+    deps.write(USAGE);
+    return 2;
+  }
+  try {
+    const input = abandonDeploymentAttemptSchema.parse(deps.readManifest(argv[2]));
+    if (deps.declaredImages.get(input.app) !== input.expectedRuntime.image.repository)
+      throw new Error("Undeclared app or image.");
+    const record = deps.store.abandon(input, await deps.readEvidence(), deps.now());
+    deps.write(JSON.stringify({ abandoned: 1, app: record.app }));
+    return 0;
+  } catch {
+    deps.write("Deployment attempt abandonment refused.");
+    return 1;
+  }
+}
+
+async function main(): Promise<void> {
   let store: DeploymentAttemptStore | undefined;
   try {
     const path = process.env.DEPLOY_DATABASE_PATH ?? "local/deploy.sqlite";
     if (!path.trim()) throw new Error("Invalid database path.");
     store = openDeploymentAttemptStore(path);
-    process.exitCode = runDeploymentAttemptsCli(process.argv.slice(2), {
+    const deps: DeploymentAttemptsCliDeps = {
       store,
-      readManifest: (manifestPath) => JSON.parse(readFileSync(manifestPath, "utf8")) as unknown,
+      readManifest: (manifestPath) => {
+        const stat = statSync(manifestPath);
+        if (!stat.isFile() || stat.size > 1_048_576) throw new Error("Invalid manifest file.");
+        return JSON.parse(readFileSync(manifestPath, "utf8")) as unknown;
+      },
       now: Date.now,
       write: (line) => process.stdout.write(`${line}\n`),
-    });
+    };
+    process.exitCode =
+      process.argv[2] === "abandon"
+        ? await runDeploymentAbandonmentCli(process.argv.slice(2), {
+            ...deps,
+            readEvidence: createRuntimeEvidenceReader(join(dirname(path), "runtime-images.json")),
+            declaredImages: new Map(
+              DEPLOY_DESIRED_STATE.map((entry) => [entry.appDir, entry.image]),
+            ),
+          })
+        : runDeploymentAttemptsCli(process.argv.slice(2), deps);
   } catch {
     process.stderr.write("Deployment attempts command failed.\n");
     process.exitCode = 2;
@@ -64,5 +109,5 @@ function main(): void {
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  void main();
 }

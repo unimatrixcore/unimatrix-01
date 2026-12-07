@@ -120,6 +120,13 @@ export const deployAttemptResponseSchema = deployAttemptIntentSchema
     actorUserId: z.string().min(1).max(128).optional(),
     requestId: z.uuid().optional(),
     targetAttemptId: z.uuid().optional(),
+    operatorAbandonment: z
+      .strictObject({
+        at: timestampSchema,
+        operator: z.string().min(1).max(128),
+        reason: z.string().min(1).max(512),
+      })
+      .optional(),
     id: z.uuid(),
     reporterId: z.string().min(1).max(128),
     requestedAt: timestampSchema,
@@ -220,7 +227,25 @@ export const deployAttemptResponseSchema = deployAttemptIntentSchema
       record.recreatedAt == null &&
       record.failureReason == null
     );
-  }, "Already-current attempts require fresh matching evidence without queueing a deployment");
+  }, "Already-current attempts require fresh matching evidence without queueing a deployment")
+  .refine(
+    (record) =>
+      record.operatorAbandonment === undefined ||
+      (record.trigger === "ci" &&
+        record.outcome === "timed-out" &&
+        record.tagWrite === "acknowledged" &&
+        record.queue === "acknowledged" &&
+        record.queueClaimedAt !== null &&
+        record.correlation === "pending" &&
+        record.baseline !== null &&
+        record.image !== null &&
+        record.after === null &&
+        record.landedAt === null &&
+        record.lateLandedAt === null &&
+        record.recreatedAt == null &&
+        record.operatorAbandonment.at >= record.deadlineAt),
+    "Operator abandonment preserves an expired acknowledged CI attempt without landing evidence",
+  );
 export const deployAttemptHistoryResponseSchema = z.strictObject({
   attempts: z.array(deployAttemptResponseSchema).max(100),
 });
@@ -303,10 +328,11 @@ export type DeployAttemptRuntimeEvidence = DeployRuntimeEvidence;
 export function hasUnresolvedDeploymentWork(
   record: Pick<
     DeployAttemptRecord,
-    "outcome" | "recreatedAt" | "lateLandedAt" | "queue" | "tagWrite"
+    "outcome" | "recreatedAt" | "lateLandedAt" | "queue" | "tagWrite" | "operatorAbandonment"
   >,
 ): boolean {
   return (
+    record.operatorAbandonment === undefined &&
     record.outcome !== "failed" &&
     record.outcome !== "landed" &&
     record.outcome !== "already-current" &&

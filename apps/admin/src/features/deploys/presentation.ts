@@ -5,6 +5,7 @@ import type {
 } from "@unimatrix/shared";
 
 export function outcomeLabel(attempt: DeployAttemptRecord): string {
+  if (attempt.operatorAbandonment) return "Abandoned by operator";
   if (attempt.outcome === "timed-out" && attempt.recreatedAt != null)
     return "Recreated late · image unverified";
   if (attempt.lateLandedAt !== null) return "Deployed late";
@@ -21,6 +22,7 @@ export function outcomeLabel(attempt: DeployAttemptRecord): string {
 
 export function attemptNeedsAttention(attempt: DeployAttemptRecord): boolean {
   return (
+    !attempt.operatorAbandonment &&
     attempt.lateLandedAt === null &&
     attempt.recreatedAt == null &&
     (attempt.outcome === "failed" || attempt.outcome === "timed-out")
