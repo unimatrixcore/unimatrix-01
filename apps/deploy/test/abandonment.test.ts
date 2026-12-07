@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ import {
 } from "../src/attempts/abandonment.js";
 import { ATTEMPT_DEADLINE_MS, ATTEMPT_RETENTION_MS } from "../src/attempts/model.js";
 import { openDeploymentAttemptStore } from "../src/attempts/store.js";
-import { runDeploymentAbandonmentCli } from "../src/cli/attempts.js";
+import { runDeploymentAbandonmentCli, readAbandonmentComposeMapping } from "../src/cli/attempts.js";
 import { selectDeploymentBaseline } from "../src/modules/deployment/baselines.js";
 
 const start = 1_000_000;
@@ -52,6 +53,8 @@ const evidence: DeployRuntimeEvidence = {
   },
   metadata: {
     name: "api",
+    composeProject: "project-api",
+    composeService: "api",
     startedAt: now - 100,
     health: "healthy",
     imageTag: "f".repeat(40),
@@ -97,6 +100,8 @@ function fixture() {
     reason: "Superseded after confirming no active deployment.",
     expectedRuntime: {
       containerId: evidence.containerId,
+      composeProject: "project-api",
+      composeService: "api",
       image: evidence.image,
       commit: evidence.metadata!.commit!,
     },
@@ -130,7 +135,7 @@ void test("abandonment preserves exact history, unlocks a fresh batch and baseli
     const raw = f.raw();
     const input = f.manifest();
     assert.equal(f.store.hasUnresolvedWork("api", now), true);
-    const abandoned = second.abandon(input, [evidence], now);
+    const abandoned = second.abandon(input, [evidence], () => now);
     assert.deepEqual(abandoned.operatorAbandonment, {
       at: now,
       operator: input.operator,
@@ -155,8 +160,11 @@ void test("abandonment preserves exact history, unlocks a fresh batch and baseli
       null,
     );
     assert.deepEqual(f.store.get("api", f.record.id, now), abandoned);
-    assert.deepEqual(second.abandon(input, [], now + 900_000), abandoned);
-    assert.throws(() => second.abandon({ ...input, reason: "different" }, [evidence], now));
+    assert.deepEqual(
+      second.abandon(input, [], () => now + 900_000),
+      abandoned,
+    );
+    assert.throws(() => second.abandon({ ...input, reason: "different" }, [evidence], () => now));
     assert.throws(() => f.store.intent(intent, "reporter", before, now));
     assert.throws(() => f.store.claimExecution("api", f.record.id, "reporter", now, before));
     assert.throws(() =>
@@ -218,7 +226,7 @@ void test("abandonment and request identity survive reopen and retention without
   const f = fixture();
   try {
     const raw = f.raw();
-    f.store.abandon(f.manifest(), [evidence], now);
+    f.store.abandon(f.manifest(), [evidence], () => now);
     const reopened = openDeploymentAttemptStore(f.path);
     try {
       assert.ok(
@@ -259,7 +267,7 @@ void test("abandonment refuses mismatched manifests and leaves all history and r
       { ...input, expectedRuntime: { ...input.expectedRuntime, commit: "0".repeat(40) } },
       { ...input, expectedRuntime: { ...input.expectedRuntime, containerId: "0".repeat(64) } },
     ])
-      assert.throws(() => f.store.abandon(invalid as typeof input, [evidence], now));
+      assert.throws(() => f.store.abandon(invalid as typeof input, [evidence], () => now));
     assert.equal(f.raw(), raw);
     assert.equal(f.store.hasUnresolvedWork("api", now), true);
     assert.equal(
@@ -285,6 +293,20 @@ void test("abandonment requires one fresh healthy verified post-deadline replace
       [{ ...evidence, observedAt: now + 1 }],
       [{ ...evidence, observedAt: now - 30000 }],
       [{ ...evidence, containerId: before.containerId }],
+      [
+        {
+          ...evidence,
+          metadata: { ...evidence.metadata!, composeProject: null, composeService: null },
+        },
+      ],
+      [
+        {
+          ...evidence,
+          metadata: { ...evidence.metadata!, composeProject: undefined, composeService: undefined },
+        },
+      ],
+      [{ ...evidence, metadata: { ...evidence.metadata!, composeProject: "other-project" } }],
+      [{ ...evidence, metadata: { ...evidence.metadata!, composeService: "other-service" } }],
       [{ ...evidence, metadata: { ...evidence.metadata!, health: "unhealthy" as const } }],
       [{ ...evidence, metadata: { ...evidence.metadata!, startedAt: null } }],
       [{ ...evidence, metadata: { ...evidence.metadata!, startedAt: start } }],
@@ -294,7 +316,7 @@ void test("abandonment requires one fresh healthy verified post-deadline replace
       [{ ...evidence, image: { ...evidence.image, repository: "ghcr.io/other/api" } }],
       [{ ...evidence, image: { ...evidence.image, platform: "linux/arm64" as const } }],
     ])
-      assert.throws(() => f.store.abandon(f.manifest(), observations, now));
+      assert.throws(() => f.store.abandon(f.manifest(), observations, () => now));
   } finally {
     f.close();
   }
@@ -327,7 +349,7 @@ for (const patch of [
         .prepare("UPDATE deployment_attempts SET record=? WHERE id=?")
         .run(JSON.stringify({ ...record, ...patch }), f.record.id);
       const raw = f.raw();
-      assert.throws(() => f.store.abandon(f.manifest(), [evidence], now));
+      assert.throws(() => f.store.abandon(f.manifest(), [evidence], () => now));
       assert.equal(f.raw(), raw);
     } finally {
       f.close();
@@ -337,7 +359,7 @@ for (const patch of [
 void test("corrupt audit fails closed instead of making a reservation disappear", () => {
   const f = fixture();
   try {
-    f.store.abandon(f.manifest(), [evidence], now);
+    f.store.abandon(f.manifest(), [evidence], () => now);
     f.sql.prepare("UPDATE deployment_attempt_abandonments SET audit=?").run("{}");
     assert.throws(() => f.store.hasUnresolvedWork("api", now));
     assert.throws(() => f.store.list(undefined, 100, now));
@@ -354,6 +376,8 @@ void test("CLI validates declaration and manifest, hides failed input, and perfo
     readManifest: () => f.manifest(),
     readEvidence: () => Promise.resolve([evidence]),
     declaredImages: new Map([["api", intent.image.repository]]),
+    readComposeMapping: () =>
+      Promise.resolve({ composeProject: "project-api", composeService: "api" }),
     now: () => now,
     write: (s: string) => lines.push(s),
   };
@@ -377,15 +401,81 @@ void test("CLI validates declaration and manifest, hides failed input, and perfo
       1,
     );
     assert.equal(lines.at(-1), "Deployment attempt abandonment refused.");
+    for (const mapping of [
+      { composeProject: "other-project", composeService: "api" },
+      { composeProject: "project-api", composeService: "other-service" },
+    ])
+      assert.equal(
+        await runDeploymentAbandonmentCli(["abandon", "--manifest", "file"], {
+          ...deps,
+          readComposeMapping: () => Promise.resolve(mapping),
+        }),
+        1,
+      );
     assert.equal(await runDeploymentAbandonmentCli(["abandon", "--manifest", "file"], deps), 0);
     assert.deepEqual(JSON.parse(lines.at(-1)!), { abandoned: 1, app: "api" });
+    assert.equal(
+      await runDeploymentAbandonmentCli(["abandon", "--manifest", "file"], {
+        ...deps,
+        readComposeMapping: () => Promise.reject(Error("Dokploy unavailable")),
+        readEvidence: () => Promise.reject(Error("Evidence unavailable")),
+      }),
+      0,
+    );
   } finally {
     f.close();
   }
 });
 
-void test("real abandonment CLI uses the local trusted evidence file and no HTTP credentials", () => {
+void test("real abandonment CLI verifies selected Compose through read-only Dokploy requests", async () => {
   const f = fixture();
+  const calls: string[] = [];
+  const server = createServer((req, res) => {
+    calls.push(req.method + " " + req.url);
+    assert.equal(req.method, "GET");
+    assert.equal(req.headers["x-api-key"], "read-key");
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/project.all")
+      res.end(
+        JSON.stringify([
+          {
+            projectId: "p",
+            name: "p",
+            environments: [
+              {
+                environmentId: "e",
+                name: "production",
+                compose: [{ composeId: "compose-api", composeStatus: "done", name: "api" }],
+              },
+            ],
+          },
+        ]),
+      );
+    else if (req.url === "/api/compose.one?composeId=compose-api")
+      res.end(
+        JSON.stringify({
+          composeId: "compose-api",
+          appName: "project-api",
+          githubId: "provider",
+          name: "api",
+          environmentId: "e",
+          composePath: "infra/docker/api-compose.yaml",
+          sourceType: "github",
+          branch: "main",
+          autoDeploy: false,
+          owner: "unimatrixcore",
+          repository: "unimatrix-01",
+          env: "",
+        }),
+      );
+    else {
+      res.statusCode = 404;
+      res.end("{}");
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") throw Error("Server did not listen");
   try {
     const time = Date.now();
     const record = deployAttemptResponseSchema.parse(JSON.parse(f.raw()));
@@ -407,17 +497,104 @@ void test("real abandonment CLI uses the local trusted evidence file and no HTTP
       JSON.stringify({ observedAt: time, evidence: [observed] }),
     );
     const cli = fileURLToPath(new URL("../src/cli/attempts.ts", import.meta.url));
-    const done = spawnSync(
-      process.execPath,
-      ["--import", "tsx", cli, "abandon", "--manifest", manifestPath],
-      { encoding: "utf8", env: { PATH: process.env.PATH, DEPLOY_DATABASE_PATH: f.path } },
+    const done = await new Promise<{ status: number | null; stdout: string; stderr: string }>(
+      (resolve, reject) => {
+        const child = spawn(
+          process.execPath,
+          ["--import", "tsx", cli, "abandon", "--manifest", manifestPath],
+          {
+            env: {
+              PATH: process.env.PATH,
+              DEPLOY_DATABASE_PATH: f.path,
+              DOKPLOY_BASE_URL: `http://127.0.0.1:${address.port}`,
+              DOKPLOY_API_KEY: "read-key",
+            },
+          },
+        );
+        let stdout = "",
+          stderr = "";
+        child.stdout.on("data", (chunk) => (stdout += String(chunk)));
+        child.stderr.on("data", (chunk) => (stderr += String(chunk)));
+        child.once("error", reject);
+        child.once("close", (status) => {
+          resolve({ status, stdout, stderr });
+        });
+      },
     );
-    assert.ifError(done.error);
     assert.equal(done.status, 0, done.stderr + done.stdout);
+    assert.deepEqual(calls, ["GET /api/project.all", "GET /api/compose.one?composeId=compose-api"]);
     assert.deepEqual(JSON.parse(done.stdout), { abandoned: 1, app: "api" });
     assert.equal(f.raw(), raw);
     assert.ok(readFileSync(manifestPath, "utf8").length);
   } finally {
     f.close();
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      }),
+    );
   }
+});
+
+void test("abandonment mapping is uniquely selected from the expected GitHub Compose source", async () => {
+  const project = {
+    projectId: "p",
+    name: "p",
+    environments: [
+      {
+        environmentId: "e",
+        name: "production",
+        compose: [{ composeId: "compose-api", composeStatus: "done", name: "api" }],
+      },
+    ],
+  };
+  const compose = {
+    composeId: "compose-api",
+    appName: "project-api",
+    githubId: "provider",
+    name: "api",
+    environmentId: "e",
+    composePath: "infra/docker/api-compose.yaml",
+    sourceType: "github",
+    branch: "main",
+    autoDeploy: false,
+    owner: "unimatrixcore",
+    repository: "unimatrix-01",
+    env: [],
+  };
+  const client = {
+    getProjects: () => Promise.resolve([project]),
+    getCompose: () => Promise.resolve(compose),
+  };
+  assert.deepEqual(await readAbandonmentComposeMapping(client, "api"), {
+    composeProject: "project-api",
+    composeService: "api",
+  });
+  for (const patch of [
+    { composeId: "other" },
+    { name: "web" },
+    { owner: "other" },
+    { repository: "other" },
+    { sourceType: "raw" },
+    { branch: "feature" },
+    { composePath: "other.yaml" },
+    { appName: undefined },
+    { githubId: null },
+  ])
+    await assert.rejects(
+      readAbandonmentComposeMapping(
+        { ...client, getCompose: () => Promise.resolve({ ...compose, ...patch }) },
+        "api",
+      ),
+    );
+  await assert.rejects(
+    readAbandonmentComposeMapping({ ...client, getProjects: () => Promise.resolve([]) }, "api"),
+  );
+  await assert.rejects(
+    readAbandonmentComposeMapping(
+      { ...client, getProjects: () => Promise.resolve([project, project]) },
+      "api",
+    ),
+  );
 });

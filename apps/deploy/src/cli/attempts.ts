@@ -12,6 +12,10 @@ import { abandonDeploymentAttemptSchema } from "../attempts/abandonment.js";
 import { createRuntimeEvidenceReader } from "../attempts/runtime-evidence.js";
 import { DEPLOY_DESIRED_STATE } from "../reconcile/desired-state.gen.js";
 import type { DeployRuntimeEvidence } from "@unimatrix/shared";
+import { createDokployClient, loadDokployApiKey, type DokployClient } from "../dokploy/client.js";
+import { loadDeployRuntimeConfig } from "../config.js";
+import { findComposeMatches } from "../reconcile/diff.js";
+import { RECONCILE_EXPECTED_OWNER, RECONCILE_EXPECTED_REPOSITORY } from "../reconcile/apply.js";
 
 const USAGE = "Usage: attempts <cancel-unused|abandon> --manifest <path>";
 const MAX_MANIFEST_BYTES = 1_048_576;
@@ -68,9 +72,38 @@ export function runDeploymentAttemptsCli(
   }
 }
 
+export interface AbandonmentComposeMapping {
+  composeProject: string;
+  composeService: string;
+}
+
+export async function readAbandonmentComposeMapping(
+  client: Pick<DokployClient, "getProjects" | "getCompose">,
+  app: string,
+): Promise<AbandonmentComposeMapping> {
+  const matches = findComposeMatches(app, await client.getProjects());
+  const [match] = matches;
+  if (matches.length !== 1 || match === undefined) throw new Error("Ambiguous Compose mapping.");
+  const compose = await client.getCompose(match.composeId);
+  if (
+    compose.composeId !== match.composeId ||
+    compose.name !== app ||
+    compose.owner !== RECONCILE_EXPECTED_OWNER ||
+    compose.repository !== RECONCILE_EXPECTED_REPOSITORY ||
+    compose.sourceType !== "github" ||
+    compose.branch !== "main" ||
+    compose.composePath.replace(/^\.\//u, "") !== `infra/docker/${app}-compose.yaml` ||
+    !compose.appName ||
+    !compose.githubId
+  )
+    throw new Error("Unverified Compose mapping.");
+  return { composeProject: compose.appName, composeService: app };
+}
+
 export interface DeploymentAbandonmentCliDeps extends DeploymentAttemptsCliDeps {
   readEvidence(): Promise<DeployRuntimeEvidence[]>;
   declaredImages: ReadonlyMap<string, string>;
+  readComposeMapping(app: string): Promise<AbandonmentComposeMapping>;
 }
 
 export async function runDeploymentAbandonmentCli(
@@ -85,7 +118,18 @@ export async function runDeploymentAbandonmentCli(
     const input = abandonDeploymentAttemptSchema.parse(deps.readManifest(argv[2]));
     if (deps.declaredImages.get(input.app) !== input.expectedRuntime.image.repository)
       throw new Error("Undeclared app or image.");
-    const record = deps.store.abandon(input, await deps.readEvidence(), deps.now());
+    const existing = deps.store.findAbandonment(input);
+    if (existing !== undefined) {
+      deps.write(JSON.stringify({ abandoned: 1, app: existing.app }));
+      return 0;
+    }
+    const mapping = await deps.readComposeMapping(input.app);
+    if (
+      mapping.composeProject !== input.expectedRuntime.composeProject ||
+      mapping.composeService !== input.expectedRuntime.composeService
+    )
+      throw new Error("Runtime does not match selected Compose mapping.");
+    const record = deps.store.abandon(input, await deps.readEvidence(), () => deps.now());
     deps.write(JSON.stringify({ abandoned: 1, app: record.app }));
     return 0;
   } catch {
@@ -111,6 +155,14 @@ async function main(): Promise<void> {
         ? await runDeploymentAbandonmentCli(process.argv.slice(2), {
             ...deps,
             readEvidence: createRuntimeEvidenceReader(join(dirname(path), "runtime-images.json")),
+            readComposeMapping: (app) => {
+              const config = loadDeployRuntimeConfig();
+              const client = createDokployClient({
+                baseUrl: config.dokployBaseUrl,
+                apiKey: loadDokployApiKey(),
+              });
+              return readAbandonmentComposeMapping(client, app);
+            },
             declaredImages: new Map(
               DEPLOY_DESIRED_STATE.map((entry) => [entry.appDir, entry.image]),
             ),

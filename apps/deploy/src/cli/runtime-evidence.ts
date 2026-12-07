@@ -52,6 +52,8 @@ export async function collectRuntimeEvidence(
           Id: z.literal(id),
           Image: digestSchema,
           Name: z.string().max(256).optional(),
+          ComposeProject: z.string().min(1).max(256).nullable().optional(),
+          ComposeService: z.string().min(1).max(128).nullable().optional(),
           StartedAt: z.string().optional(),
           Health: z.enum(["healthy", "unhealthy", "starting"]).nullable().optional(),
           ImageReference: z.string().max(2048).optional(),
@@ -63,7 +65,7 @@ export async function collectRuntimeEvidence(
               "--type",
               "container",
               "--format",
-              '{"Id":{{json .Id}},"Image":{{json .Image}},"Name":{{json .Name}},"StartedAt":{{json .State.StartedAt}},"Health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}},"ImageReference":{{json .Config.Image}}}',
+              '{"Id":{{json .Id}},"Image":{{json .Image}},"Name":{{json .Name}},"ComposeProject":{{if index .Config.Labels "com.docker.compose.project"}}{{json (index .Config.Labels "com.docker.compose.project")}}{{else}}null{{end}},"ComposeService":{{if index .Config.Labels "com.docker.compose.service"}}{{json (index .Config.Labels "com.docker.compose.service")}}{{else}}null{{end}},"StartedAt":{{json .State.StartedAt}},"Health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}},"ImageReference":{{json .Config.Image}}}',
               id,
             ]),
           ),
@@ -109,6 +111,8 @@ export async function collectRuntimeEvidence(
           : {
               metadata: {
                 name: container.Name.replace(/^\//u, ""),
+                composeProject: container.ComposeProject ?? null,
+                composeService: container.ComposeService ?? null,
                 startedAt:
                   container.StartedAt !== undefined &&
                   Number.isFinite(Date.parse(container.StartedAt)) &&

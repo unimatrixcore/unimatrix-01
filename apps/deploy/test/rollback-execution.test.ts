@@ -1062,6 +1062,8 @@ void test("HTTP execution refuses an abandoned acknowledged attempt before retur
       },
       metadata: {
         name: "api",
+        composeProject: "project-api",
+        composeService: "api",
         startedAt: now - 100,
         health: "healthy",
         imageTag: "f".repeat(40),
@@ -1083,6 +1085,8 @@ void test("HTTP execution refuses an abandoned acknowledged attempt before retur
         reason: "Superseded after completed workflow and queue checks.",
         expectedRuntime: {
           containerId: current.containerId,
+          composeProject: "project-api",
+          composeService: "api",
           image: current.image,
           commit: "f".repeat(40),
         },
@@ -1094,7 +1098,7 @@ void test("HTTP execution refuses an abandoned acknowledged attempt before retur
         },
       },
       [current],
-      now,
+      () => now,
     );
     f.setEvidence([current]);
     const response = await f.send("execute", { app: "api", attemptId: record.id });

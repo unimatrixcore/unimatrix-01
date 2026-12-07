@@ -209,8 +209,13 @@ Prepare a private manifest matching `abandonDeploymentAttemptSchema` in
 `src/attempts/abandonment.ts`. Hash the exact stored `deployment_attempts.record` string with
 `deploymentRecordSha256`; reserializing a parsed record can change the hash. Pin the expected
 replacement container, immutable image and commit from the trusted runtime-evidence snapshot.
-The command requires fresh, healthy evidence of a different container and image, together with
-the operator's recent explicit attestations. These attestations record the investigation; a
+The replacement must start strictly after the original deadline. Its manifest digest and commit
+must both differ from the original target, and its container must differ from the original baseline.
+The collector's Compose project and service labels must match the uniquely selected Dokploy
+Compose mapping; an image-repository match alone cannot identify the service. The CLI checks that
+mapping through read-only Dokploy requests using its existing `DOKPLOY_BASE_URL` and `DOKPLOY_API_KEY`.
+Fresh, healthy evidence and the operator's recent explicit attestations are checked after the
+SQLite write lock is acquired. These attestations record the investigation; a
 missing Dokploy log association cannot establish that the original deployment completed.
 
 ```bash

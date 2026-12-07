@@ -22,6 +22,8 @@ export const abandonDeploymentAttemptSchema = z.strictObject({
   reason: z.string().trim().min(1).max(512),
   expectedRuntime: z.strictObject({
     containerId: deployRuntimeEvidenceSchema.shape.containerId,
+    composeProject: z.string().min(1).max(256),
+    composeService: deployAttemptIntentSchema.shape.app,
     image: deployRuntimeEvidenceSchema.shape.image,
     commit: deployAttemptIntentSchema.shape.image.shape.commit,
   }),
@@ -79,6 +81,9 @@ export function isAbandonmentEligible(
     evidence.observedAt <= now &&
     now - evidence.observedAt < RUNTIME_EVIDENCE_MAX_AGE_MS &&
     evidence.metadata?.health === "healthy" &&
+    input.expectedRuntime.composeService === input.app &&
+    evidence.metadata.composeProject === input.expectedRuntime.composeProject &&
+    evidence.metadata.composeService === input.expectedRuntime.composeService &&
     evidence.metadata.startedAt !== null &&
     evidence.metadata.startedAt > record.deadlineAt &&
     evidence.metadata.startedAt <= evidence.observedAt &&

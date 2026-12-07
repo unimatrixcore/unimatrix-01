@@ -18,6 +18,7 @@ function deferred<T>() {
 function storeFixture(observe: DeploymentAttemptStore["observe"]) {
   let closed = false;
   const store: DeploymentAttemptStore = {
+    findAbandonment: () => assert.fail("unused"),
     abandon: () => assert.fail("unused"),
     hasUnresolvedWork: () => assert.fail("unused"),
     cancelUnusedCi: () => assert.fail("unused"),

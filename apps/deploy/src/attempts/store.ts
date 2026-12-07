@@ -59,10 +59,11 @@ const cancelUnusedCiSchema = deployAttemptIntentSchema
 export type CancelUnusedCiReservationsInput = z.output<typeof cancelUnusedCiSchema>;
 
 export interface DeploymentAttemptStore {
+  findAbandonment(input: AbandonDeploymentAttemptInput): DeployAttemptRecord | undefined;
   abandon(
     input: AbandonDeploymentAttemptInput,
     evidence: readonly DeployRuntimeEvidence[],
-    now: number,
+    clock: () => number,
   ): DeployAttemptRecord;
   hasUnresolvedWork(app: string, now: number): boolean;
   cancelUnusedCi(input: CancelUnusedCiReservationsInput, now: number): DeployAttemptRecord[];
@@ -339,10 +340,25 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
       },
     );
     return {
-      abandon: (input, evidence, now) =>
+      findAbandonment: db.transaction((input: AbandonDeploymentAttemptInput) => {
+        const parsed = abandonDeploymentAttemptSchema.parse(input);
+        const existing = db
+          .prepare("SELECT audit FROM deployment_attempt_abandonments WHERE attempt_id = ?")
+          .get(parsed.attemptId) as { audit: string } | undefined;
+        if (existing === undefined) return undefined;
+        const audit = deploymentAbandonmentAuditSchema.parse(JSON.parse(existing.audit));
+        if (JSON.stringify(audit.input) !== JSON.stringify(parsed)) throw conflict();
+        const original = db
+          .prepare("SELECT record FROM deployment_attempts WHERE id = ?")
+          .get(parsed.attemptId) as { record: string } | undefined;
+        if (original === undefined) throw conflict();
+        return readProjected(original.record);
+      }),
+      abandon: (input, evidence, clock) =>
         db
           .transaction(() => {
             const parsed = abandonDeploymentAttemptSchema.parse(input);
+            const now = clock();
             validateTime(now);
             const row = db
               .prepare("SELECT record FROM deployment_attempts WHERE id = ?")

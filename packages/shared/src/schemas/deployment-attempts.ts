@@ -99,6 +99,8 @@ export const deployRuntimeEvidenceSchema = z.strictObject({
   metadata: z
     .strictObject({
       name: z.string().min(1).max(256),
+      composeProject: z.string().min(1).max(256).nullable().optional(),
+      composeService: z.string().min(1).max(128).nullable().optional(),
       startedAt: timestampSchema.nullable(),
       health: z.enum(["healthy", "unhealthy", "starting"]).nullable(),
       imageTag: z.string().max(128).nullable(),
