@@ -187,6 +187,7 @@ export const deploymentExecutionModule: FastifyPluginAsync = (app) => {
         if (record === undefined) refuse(404);
         const reporterId = request.serviceCaller!.id;
         if (record.trigger !== "ci" || record.reporterId !== reporterId) refuse(409);
+        if (record.operatorAbandonment !== undefined) refuse(409);
         if (record.outcome === "already-current") return record;
         if (record.tagWrite !== null || record.queue !== null) {
           if (

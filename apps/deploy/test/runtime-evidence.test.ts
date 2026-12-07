@@ -33,6 +33,8 @@ function docker(
     if (args[0] === "inspect") {
       assert.equal(args.at(-1), id);
       assert.equal(args.includes("--format"), true);
+      assert.match(args[args.indexOf("--format") + 1]!, /com\.docker\.compose\.project/u);
+      assert.match(args[args.indexOf("--format") + 1]!, /com\.docker\.compose\.service/u);
       return Promise.resolve(JSON.stringify(options.container ?? { Id: id, Image: config }));
     }
     assert.equal(args[0], "image");
@@ -214,6 +216,8 @@ void test("runtime metadata is selected from Docker state and explicit image lab
         Id: id,
         Image: config,
         Name: "/api-generated-1",
+        ComposeProject: "project-api",
+        ComposeService: "api",
         StartedAt: "2026-10-31T00:00:00.000Z",
         Health: "healthy",
         ImageReference: `${repository}:main-tag`,
@@ -233,6 +237,8 @@ void test("runtime metadata is selected from Docker state and explicit image lab
   );
   assert.deepEqual(snapshot.evidence[0]?.metadata, {
     name: "api-generated-1",
+    composeProject: "project-api",
+    composeService: "api",
     startedAt: Date.parse("2026-10-31T00:00:00.000Z"),
     health: "healthy",
     imageTag: "main-tag",
@@ -267,4 +273,6 @@ void test("an oversized optional commit subject does not discard immutable image
   });
   assert.equal(snapshot.evidence[0]?.metadata?.commit, "c".repeat(40));
   assert.equal(snapshot.evidence[0]?.metadata?.commitSubject, null);
+  assert.equal(snapshot.evidence[0]?.metadata?.composeProject, null);
+  assert.equal(snapshot.evidence[0]?.metadata?.composeService, null);
 });

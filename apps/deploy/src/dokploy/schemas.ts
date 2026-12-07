@@ -134,6 +134,8 @@ export function readEnvKeyStates(env: string | null): readonly DokployComposeEnv
  */
 export const dokployComposeSchema = z.object({
   composeId: z.string(),
+  appName: z.string().min(1).max(256).optional(),
+  githubId: z.string().min(1).max(256).nullable().optional(),
   name: z.string(),
   environmentId: z.string(),
   composePath: z.string(),

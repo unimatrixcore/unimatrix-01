@@ -472,6 +472,43 @@ describe("already-current execution evidence", () => {
 });
 
 describe("deployment overlap policy", () => {
+  it("validates operator abandonment as a separate audit on an expired acknowledged CI attempt", () => {
+    const record = {
+      ...intent,
+      id: "00000000-0000-4000-8000-000000000001",
+      reporterId: "reporter",
+      requestedAt: 10,
+      deadlineAt: 20,
+      baseline: { containerId: "c".repeat(64), observedAt: 10 },
+      tagWrite: "acknowledged",
+      queue: "acknowledged",
+      queueClaimedAt: 12,
+      outcome: "timed-out",
+      correlation: "pending",
+      after: null,
+      landedAt: null,
+      lateLandedAt: null,
+      completedAt: 20,
+      failureReason: "The deployment deadline passed without a verified replacement container.",
+      operatorAbandonment: {
+        at: 30,
+        operator: "host-operator",
+        reason: "Superseded after queue checks.",
+      },
+    };
+    const parsed = deployAttemptResponseSchema.parse(record);
+    expect(parsed.operatorAbandonment).toEqual(record.operatorAbandonment);
+    expect(parsed.outcome).toBe("timed-out");
+    expect(hasUnresolvedDeploymentWork(parsed)).toBe(false);
+    for (const invalid of [
+      { ...record, outcome: "queued" },
+      { ...record, queue: "unknown" },
+      { ...record, operatorAbandonment: { ...record.operatorAbandonment, at: 19 } },
+      { ...record, operatorAbandonment: { ...record.operatorAbandonment, reason: "" } },
+    ])
+      expect(deployAttemptResponseSchema.safeParse(invalid).success).toBe(false);
+  });
+
   it("preserves unresolved mutations after timeout until runtime evidence resolves them", () => {
     const base = {
       outcome: "timed-out" as const,
@@ -484,6 +521,17 @@ describe("deployment overlap policy", () => {
     for (const tagWrite of ["started", "unknown"] as const)
       expect(hasUnresolvedDeploymentWork({ ...base, tagWrite })).toBe(true);
     expect(hasUnresolvedDeploymentWork({ ...base, queue: "acknowledged" })).toBe(true);
+    expect(
+      hasUnresolvedDeploymentWork({
+        ...base,
+        queue: "acknowledged",
+        operatorAbandonment: {
+          at: 10,
+          operator: "host-operator",
+          reason: "Superseded after checking queues.",
+        },
+      }),
+    ).toBe(false);
     expect(hasUnresolvedDeploymentWork({ ...base, outcome: "queued" })).toBe(true);
     expect(hasUnresolvedDeploymentWork({ ...base, outcome: "incomplete" })).toBe(true);
     for (const outcome of ["failed", "landed", "recreated"] as const)
