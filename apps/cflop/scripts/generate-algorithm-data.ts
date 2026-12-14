@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
+import { z } from "zod";
 
 import {
   applyMoves,
@@ -272,7 +273,7 @@ interface CubedexSubset {
   algorithms: { name: string; algorithm: string }[];
 }
 
-/** cubedex ships exactly one curated algorithm per case, which is what makes it the primary. */
+/** Cubedex anchors case identity and recognition angle independently of the chosen default. */
 function readCubedex(): { oll: Map<number, string>; pll: Map<string, string> } {
   const file = JSON.parse(readVendored("cubedex-defaultAlgs.json")) as Record<
     string,
@@ -440,10 +441,21 @@ function buildCases<Row extends JoinRow>(
 
     diagramByCase.set(row.id, primarySetup.diagram);
 
-    const algorithms = [primary];
-    const seen = new Set([dedupeKey(primary)]);
+    const preferred = popularAlgorithms[row.id];
+    if (!preferred) fail(`${row.id}: no popularity selection`);
+    const alignedPreferred = alignAlternate(
+      setId,
+      normalizeNotation(preferred.algorithm).replace(/^(?:[Uy](?:2|')?\s+)+/, ""),
+      primarySetup.diagram,
+    );
+    if (!alignedPreferred) fail(`${row.id}: popular algorithm does not match the canonical case`);
 
-    for (const candidate of candidatesOf(row)) {
+    const algorithms = [
+      dedupeKey(primary) === dedupeKey(alignedPreferred) ? primary : alignedPreferred,
+    ];
+    const seen = new Set([dedupeKey(alignedPreferred)]);
+
+    for (const candidate of [primary, ...candidatesOf(row)]) {
       if (algorithms.length >= ALGORITHMS_PER_CASE) break;
       const aligned = alignAlternate(setId, candidate, primarySetup.diagram);
       if (!aligned) continue;
@@ -511,6 +523,27 @@ function renderFile(exportName: string, cases: EmittedCase[]): string {
 const cubedex = readCubedex();
 const algTrainer = readAlgTrainer();
 const algdb = readAlgdb();
+const popularAlgorithms = z
+  .object({
+    source: z.string().url(),
+    retrieved: z.iso.date(),
+    selection: z.string().min(1),
+    cases: z.record(
+      z.string(),
+      z.object({ algorithm: z.string().min(1), votes: z.number().int().nonnegative() }),
+    ),
+  })
+  .parse(
+    JSON.parse(readFileSync(new URL("../scripts/popular-algorithms.json", here), "utf8")),
+  ).cases;
+
+const expectedIds = [...OLL_JOIN, ...PLL_JOIN].map((row) => row.id);
+if (
+  Object.keys(popularAlgorithms).length !== expectedIds.length ||
+  expectedIds.some((id) => !popularAlgorithms[id])
+) {
+  fail("popularity selections must cover exactly the OLL and PLL join rows");
+}
 
 if (OLL_JOIN.length !== 57) fail(`OLL join table holds ${OLL_JOIN.length} rows, expected 57`);
 if (PLL_JOIN.length !== 21) fail(`PLL join table holds ${PLL_JOIN.length} rows, expected 21`);
