@@ -250,6 +250,19 @@ export function AttemptLogs({ app, attempts, selectedId, onSelect }: AttemptLogs
         </Select>
         <span className={cn("text-xs", attemptTone(attempt))}>{outcomeLabel(attempt)}</span>
       </div>
+      {attempt.operatorAbandonment && (
+        <div role="note" className="shrink-0 space-y-1 border p-3 text-sm">
+          <p className="font-medium">
+            Abandoned by {attempt.operatorAbandonment.operator} ·{" "}
+            {formatTime(attempt.operatorAbandonment.at)}
+          </p>
+          <p>{attempt.operatorAbandonment.reason}</p>
+          <p className="text-xs text-muted-foreground">
+            The original timeout and acknowledged mutations remain recorded. This closure does not
+            verify that the requested image was deployed.
+          </p>
+        </div>
+      )}
       <ScrollArea
         variant="overlay"
         className="min-h-0 flex-1 bg-black/25"

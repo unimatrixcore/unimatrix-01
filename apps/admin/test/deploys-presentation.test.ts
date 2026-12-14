@@ -88,6 +88,21 @@ function matched(inSync: boolean): DeployReconciliationResponse["results"][numbe
 }
 
 describe("deployment outcome presentation", () => {
+  it("shows operator abandonment without claiming deployment or retaining an active warning", () => {
+    const abandoned = attempt({
+      outcome: "timed-out",
+      landedAt: null,
+      correlation: "pending",
+      baseline: { containerId: "b".repeat(64), observedAt: 1000 },
+      operatorAbandonment: { at: 3000, operator: "host-operator", reason: "Superseded service" },
+    });
+    expect(outcomeLabel(abandoned)).toBe("Abandoned by operator");
+    expect(attemptNeedsAttention(abandoned)).toBe(false);
+    expect(rollbackTargets([abandoned])).toEqual([]);
+    expect(abandoned.tagWrite).toBe("acknowledged");
+    expect(abandoned.queue).toBe("acknowledged");
+  });
+
   it("labels an already-running image without reporting a deployment or offering rollback", () => {
     const current = attempt({
       outcome: "already-current",

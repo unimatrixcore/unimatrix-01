@@ -23,6 +23,14 @@ import {
 } from "@unimatrix/shared";
 
 import {
+  abandonDeploymentAttemptSchema,
+  deploymentAbandonmentAuditSchema,
+  deploymentRecordSha256,
+  isAbandonmentEligible,
+  type AbandonDeploymentAttemptInput,
+} from "./abandonment.js";
+
+import {
   ATTEMPT_DEADLINE_MS,
   ATTEMPT_RETENTION_MS,
   MAX_ATTEMPT_RECORDS,
@@ -51,6 +59,12 @@ const cancelUnusedCiSchema = deployAttemptIntentSchema
 export type CancelUnusedCiReservationsInput = z.output<typeof cancelUnusedCiSchema>;
 
 export interface DeploymentAttemptStore {
+  findAbandonment(input: AbandonDeploymentAttemptInput): DeployAttemptRecord | undefined;
+  abandon(
+    input: AbandonDeploymentAttemptInput,
+    evidence: readonly DeployRuntimeEvidence[],
+    clock: () => number,
+  ): DeployAttemptRecord;
   hasUnresolvedWork(app: string, now: number): boolean;
   cancelUnusedCi(input: CancelUnusedCiReservationsInput, now: number): DeployAttemptRecord[];
   intentBatch(
@@ -152,15 +166,41 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
       requested_at INTEGER NOT NULL,
       record TEXT NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS deployment_attempts_time ON deployment_attempts(requested_at)`);
+    CREATE INDEX IF NOT EXISTS deployment_attempts_time ON deployment_attempts(requested_at);
+    CREATE TABLE IF NOT EXISTS deployment_attempt_abandonments (
+      attempt_id TEXT PRIMARY KEY NOT NULL REFERENCES deployment_attempts(id),
+      audit TEXT NOT NULL
+    )`);
     const save = db.prepare("UPDATE deployment_attempts SET record = ? WHERE id = ?");
     const all = db.prepare("SELECT record FROM deployment_attempts ORDER BY requested_at, rowid");
+    const readProjected = (raw: string): DeployAttemptRecord => {
+      const record = deployAttemptResponseSchema.parse(JSON.parse(raw));
+      if (record.operatorAbandonment !== undefined) throw conflict();
+      const row = db
+        .prepare("SELECT audit FROM deployment_attempt_abandonments WHERE attempt_id = ?")
+        .get(record.id) as { audit: string } | undefined;
+      if (row === undefined) return record;
+      const audit = deploymentAbandonmentAuditSchema.parse(JSON.parse(row.audit));
+      if (
+        audit.input.attemptId !== record.id ||
+        audit.originalRecord !== raw ||
+        deploymentRecordSha256(raw) !== audit.input.recordSha256 ||
+        !isAbandonmentEligible(record, audit.input, audit.evidence, audit.at)
+      )
+        throw conflict();
+      return {
+        ...record,
+        operatorAbandonment: {
+          at: audit.at,
+          operator: audit.input.operator,
+          reason: audit.input.reason,
+        },
+      };
+    };
     const readRecords = (): DeployAttemptRecord[] =>
-      all.all().map((row) => {
-        const value = row as { record: string };
-        return deployAttemptResponseSchema.parse(JSON.parse(value.record));
-      });
+      all.all().map((row) => readProjected((row as { record: string }).record));
     const writeRecord = (record: DeployAttemptRecord): void => {
+      if (record.operatorAbandonment !== undefined) throw conflict();
       save.run(JSON.stringify(record), record.id);
     };
     const maintain = (now: number): DeployAttemptRecord[] => {
@@ -168,6 +208,10 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
       const records = readRecords();
       const retained: DeployAttemptRecord[] = [];
       for (const record of records) {
+        if (record.operatorAbandonment !== undefined) {
+          retained.push(record);
+          continue;
+        }
         expireAttempt(record, now);
         record.completedAt ??=
           record.landedAt ??
@@ -194,7 +238,7 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
         .prepare("SELECT record FROM deployment_attempts WHERE request_key = ?")
         .get(manualKey(input)) as { record: string } | undefined;
       if (existing === undefined) return undefined;
-      const attempt = deployAttemptResponseSchema.parse(JSON.parse(existing.record));
+      const attempt = readProjected(existing.record);
       if (attempt.app !== input.app || attempt.reporterId !== reporterId) throw conflict();
       return attempt;
     };
@@ -208,7 +252,7 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
         .get(JSON.stringify(["rollback", input.actorUserId, input.requestId])) as
         { record: string } | undefined;
       if (row === undefined) return undefined;
-      const attempt = deployAttemptResponseSchema.parse(JSON.parse(row.record));
+      const attempt = readProjected(row.record);
       if (
         attempt.app !== input.app ||
         attempt.reporterId !== reporterId ||
@@ -239,7 +283,8 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
           .prepare("SELECT record FROM deployment_attempts WHERE request_key = ?")
           .get(key) as { record: string } | undefined;
         if (existing !== undefined) {
-          const record = deployAttemptResponseSchema.parse(JSON.parse(existing.record));
+          const record = readProjected(existing.record);
+          if (record.operatorAbandonment !== undefined) throw conflict();
           if (
             record.image === null ||
             record.runId === null ||
@@ -295,6 +340,60 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
       },
     );
     return {
+      findAbandonment: db.transaction((input: AbandonDeploymentAttemptInput) => {
+        const parsed = abandonDeploymentAttemptSchema.parse(input);
+        const existing = db
+          .prepare("SELECT audit FROM deployment_attempt_abandonments WHERE attempt_id = ?")
+          .get(parsed.attemptId) as { audit: string } | undefined;
+        if (existing === undefined) return undefined;
+        const audit = deploymentAbandonmentAuditSchema.parse(JSON.parse(existing.audit));
+        if (JSON.stringify(audit.input) !== JSON.stringify(parsed)) throw conflict();
+        const original = db
+          .prepare("SELECT record FROM deployment_attempts WHERE id = ?")
+          .get(parsed.attemptId) as { record: string } | undefined;
+        if (original === undefined) throw conflict();
+        return readProjected(original.record);
+      }),
+      abandon: (input, evidence, clock) =>
+        db
+          .transaction(() => {
+            const parsed = abandonDeploymentAttemptSchema.parse(input);
+            const now = clock();
+            validateTime(now);
+            const row = db
+              .prepare("SELECT record FROM deployment_attempts WHERE id = ?")
+              .get(parsed.attemptId) as { record: string } | undefined;
+            if (row === undefined) throw conflict();
+            const current = readProjected(row.record);
+            const existing = db
+              .prepare("SELECT audit FROM deployment_attempt_abandonments WHERE attempt_id = ?")
+              .get(parsed.attemptId) as { audit: string } | undefined;
+            if (existing !== undefined) {
+              const audit = deploymentAbandonmentAuditSchema.parse(JSON.parse(existing.audit));
+              if (JSON.stringify(audit.input) !== JSON.stringify(parsed)) throw conflict();
+              return current;
+            }
+            const observations = evidence
+              .map((entry) => deployRuntimeEvidenceSchema.parse(entry))
+              .filter((entry) => entry.app === parsed.app);
+            if (
+              deploymentRecordSha256(row.record) !== parsed.recordSha256 ||
+              observations.length !== 1 ||
+              !isAbandonmentEligible(current, parsed, observations[0]!, now)
+            )
+              throw conflict();
+            const audit = deploymentAbandonmentAuditSchema.parse({
+              at: now,
+              input: parsed,
+              originalRecord: row.record,
+              evidence: observations[0],
+            });
+            db.prepare(
+              "INSERT INTO deployment_attempt_abandonments (attempt_id, audit) VALUES (?, ?)",
+            ).run(parsed.attemptId, JSON.stringify(audit));
+            return readProjected(row.record);
+          })
+          .immediate(),
       cancelUnusedCi: db.transaction((input: CancelUnusedCiReservationsInput, now: number) => {
         const parsed = cancelUnusedCiSchema.parse(input);
         validateTime(now);
@@ -407,7 +506,12 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
           const attempt = maintain(now).find(
             (record) => record.id === attemptId && record.app === app,
           );
-          if (attempt === undefined || attempt.reporterId !== reporterId || attempt.image === null)
+          if (
+            attempt === undefined ||
+            attempt.operatorAbandonment !== undefined ||
+            attempt.reporterId !== reporterId ||
+            attempt.image === null
+          )
             throw conflict();
           if (attempt.outcome === "already-current") return { attempt, claimed: false };
           if (attempt.tagWrite !== null) return { attempt, claimed: false };
@@ -438,6 +542,7 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
           );
           if (
             attempt === undefined ||
+            attempt.operatorAbandonment !== undefined ||
             attempt.reporterId !== reporterId ||
             attempt.trigger !== "ci" ||
             attempt.image === null
@@ -575,7 +680,8 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
         const record = maintain(now).find((entry) => entry.id === parsed.attemptId);
         if (record === undefined)
           throw Object.assign(new Error("Deployment attempt not found."), { statusCode: 404 });
-        if (record.reporterId !== reporterId) throw conflict();
+        if (record.operatorAbandonment !== undefined || record.reporterId !== reporterId)
+          throw conflict();
         if (record.outcome === "already-current") throw conflict();
         const field = parsed.stage === "tag-write" ? "tagWrite" : "queue";
         if (field === "tagWrite" && record.image === null) throw conflict();
@@ -607,7 +713,7 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
       recoverInterruptedQueues: db.transaction((now: number) => {
         validateTime(now);
         for (const record of readRecords()) {
-          if (record.queue !== "started") continue;
+          if (record.operatorAbandonment !== undefined || record.queue !== "started") continue;
           record.queue = "unknown";
           expireAttempt(record, now);
           record.failureReason = describeAttemptFailure(record);
@@ -618,6 +724,7 @@ export function openDeploymentAttemptStore(path: string): DeploymentAttemptStore
         const parsed = evidence.map((entry) => deployRuntimeEvidenceSchema.parse(entry));
         const records = maintain(now);
         for (const record of records) {
+          if (record.operatorAbandonment !== undefined) continue;
           for (const observation of parsed) {
             if (observation.observedAt > now) throw conflict();
             applyRuntimeEvidence(record, observation);

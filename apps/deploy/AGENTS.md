@@ -92,6 +92,9 @@ against the store, and
   deliberate; see `README.md`.
 - **CI execution, rollback and manual redeploys share durable per-app reservations.** Unknown
   tag writes or unresolved queues continue to block after timeout; never replay their mutations.
+  Host-local abandonment can release an acknowledged, timed-out CI attempt after explicit
+  investigation and fresh superseding runtime evidence. Its separate audit must preserve the
+  original record; neither retention nor observation may rewrite abandoned history.
   Rollback accepts only a retained verified landed attempt, refuses self and copies its immutable
   target. CI overwrites that service tag on its next accepted deployment and executes self last.
   Project env stays untouched. Keep env values inside the narrow image writer; reconciliation

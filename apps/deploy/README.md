@@ -198,6 +198,39 @@ It checks and closes the cohort in one transaction, retaining each record as `fa
 completion time. It changes no image tag, queue, token or running container. Cancellation cannot
 be replayed as execution; do not delete records or manufacture mutation reports to release them.
 
+### Abandon a superseded acknowledged attempt
+
+Use `attempts abandon --manifest <path>` only after host-level investigation establishes that a
+timed-out CI attempt has been superseded. Both its tag write and queue must be acknowledged;
+started or unknown mutations remain blocked. Confirm the originating workflow has finished and
+no request or queued/running deployment remains in flight. Back up the live database first.
+
+Prepare a private manifest matching `abandonDeploymentAttemptSchema` in
+`src/attempts/abandonment.ts`. Hash the exact stored `deployment_attempts.record` string with
+`deploymentRecordSha256`; reserializing a parsed record can change the hash. Pin the expected
+replacement container, immutable image and commit from the trusted runtime-evidence snapshot.
+The replacement must start strictly after the original deadline. Its manifest digest and commit
+must both differ from the original target, and its container must differ from the original baseline.
+The collector's Compose project and service labels must match the uniquely selected Dokploy
+Compose mapping; an image-repository match alone cannot identify the service. The CLI checks that
+mapping through read-only Dokploy requests using its existing `DOKPLOY_BASE_URL` and `DOKPLOY_API_KEY`.
+Fresh, healthy evidence and the operator's recent explicit attestations are checked after the
+SQLite write lock is acquired. These attestations record the investigation; a
+missing Dokploy log association cannot establish that the original deployment completed.
+
+```bash
+docker exec <deploy-container> node dist/cli/attempts.js \
+  abandon --manifest /path/inside/container/abandonment.json
+```
+
+The transaction refuses a changed record or conflicting recovery request. An identical retry
+returns the existing audit entry. It appends the operator, reason and replacement evidence to a
+separate audit table, preserves the original attempt bytes and acknowledged stages, and releases
+only that reservation. The original request cannot execute or accept mutation reports again.
+Abandoned attempts and their audits remain retained. No image tag, queue, token or container is
+changed. Admin shows the operator abandonment separately from the original timeout; it does not
+claim a verified landing.
+
 ## Container observation
 
 Deployment attempts are persisted separately from the process-local container snapshot. See
@@ -394,10 +427,9 @@ configuration or deliberately remove a failed service as appropriate. Only after
 another create cannot duplicate a service may an operator reset that app's reservation in the
 correct database. Do not delete the database or clear unrelated reservations to retry.
 
-The installed v0.30.10 schema and readback types were inspected; an empty `compose.create` request
-returned 400 naming `name` and `environmentId`. Successful live creation and source configuration
-have not been exercised. On controlled first use, verify stored source settings, unchanged sibling
-services and absence of a deployment before provisioning and deploying the new app.
+On controlled first use, verify stored source settings, unchanged sibling services and absence of
+a deployment before provisioning and deploying the new app. A verified mapping does not establish
+that runtime configuration, routing or startup is ready.
 
 ## Reconcile apply
 

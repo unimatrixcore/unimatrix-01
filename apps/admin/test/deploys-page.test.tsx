@@ -46,7 +46,8 @@ vi.mock("@unimatrix/ui/editor", async () => ({
 const { DeploysPage } = await import("@/features/deploys/deploys-page");
 const { ConfigPanel } = await import("@/features/deploys/config-panel");
 const { ReconciliationPanel } = await import("@/features/deploys/reconciliation-panel");
-const { AttemptHistory, HealthPanel } = await import("@/features/deploys/history-panels");
+const { AttemptHistory, AttemptLogs, HealthPanel } =
+  await import("@/features/deploys/history-panels");
 const { deployQueryKeys, healthQueryOptions, stateQueryOptions, attemptsQueryOptions } =
   await import("@/features/deploys/queries");
 
@@ -988,5 +989,26 @@ describe("deployment details", () => {
     expect(await screen.findByText("Current service configuration")).toBeInTheDocument();
     expect(screen.getByText("Recreated · image unverified")).toBeInTheDocument();
     expect(screen.getByText("Deployed late")).toBeInTheDocument();
+  });
+
+  it("shows the operator audit beside the preserved attempt output", async () => {
+    const abandoned = attempt({
+      outcome: "timed-out",
+      landedAt: null,
+      correlation: "pending",
+      operatorAbandonment: {
+        at: 3000,
+        operator: "host-operator",
+        reason: "Superseded during controlled recovery",
+      },
+    });
+    mount(<AttemptLogs app="api" attempts={[abandoned]} selectedId={id} onSelect={vi.fn()} />);
+
+    const notice = await screen.findByRole("note");
+    expect(notice).toHaveTextContent("Abandoned by host-operator");
+    expect(notice).toHaveTextContent("Superseded during controlled recovery");
+    expect(notice).toHaveTextContent("does not verify that the requested image was deployed");
+    expect(screen.getByText("Abandoned by operator")).toBeInTheDocument();
+    expect(await screen.findByRole("log", { name: "Recognized deployment events" })).toBeVisible();
   });
 });

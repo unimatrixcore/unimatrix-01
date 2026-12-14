@@ -46,7 +46,7 @@ const composeDir = join(repoRoot, "infra", "docker");
  * with. A var whose parser validates a format needs an entry here that
  * satisfies it.
  */
-/** Base64 of a one-line fake PEM. Both config loaders check for `-----BEGIN` and nothing more. */
+/** The secrets loader checks the private key's PEM marker without parsing its contents. */
 const placeholderPem = (label) =>
   Buffer.from(`-----BEGIN ${label}-----\nplaceholder\n-----END ${label}-----\n`).toString("base64");
 
@@ -67,9 +67,15 @@ const PLACEHOLDERS = {
   SECRETS_SERVICE_TOKEN: "svc_placeholder_read",
   SECRETS_INTEGRATIONS_MANAGE_TOKEN: "svc_placeholder_integrations_manage",
   SECRETS_PLATFORM_WRITE_TOKEN: "svc_placeholder_platform_write",
-  SECRETS_TLS_CERT_BASE64: placeholderPem("CERTIFICATE"),
+  SECRETS_TLS_CERT_BASE64: Buffer.from(rootCertificates[0]).toString("base64"),
   DEPLOY_TLS_CERT_BASE64: Buffer.from(rootCertificates[0]).toString("base64"),
   SECRETS_TLS_KEY_BASE64: placeholderPem("PRIVATE KEY"),
+  CANVAS_OWNER_USER_ID: "user_placeholder",
+  CANVAS_USER_ID: "123",
+  CANVAS_RESOURCE_URL: "https://placeholder.example/mcp",
+  CANVAS_ALLOWED_HOSTS: "placeholder.example",
+  CANVAS_ALLOWED_ORIGINS: "placeholder.example",
+  CLERK_ISSUER: "https://placeholder.example",
 };
 const DEFAULT_PLACEHOLDER = "placeholder";
 
@@ -81,6 +87,7 @@ const DEFAULT_PLACEHOLDER = "placeholder";
  */
 const NODE_API_CONFIG_PROBES = {
   api: { configPath: ["apps", "api", "src", "config.ts"], loaderName: "loadApiRuntimeConfig" },
+  canvas: { configPath: ["apps", "canvas", "src", "config.ts"], loaderName: "loadCanvasConfig" },
   deploy: {
     configPath: ["apps", "deploy", "src", "config.ts"],
     loaderName: "loadDeployRuntimeConfig",

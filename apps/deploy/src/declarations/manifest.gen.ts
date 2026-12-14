@@ -263,6 +263,172 @@ export const DEPLOY_DECLARATIONS: readonly DeployDeclaration[] = [
     ],
   },
   {
+    appDir: "canvas",
+    packageName: "@unimatrix/canvas-app",
+    kind: "node-api",
+    configPath: "apps/canvas/deploy.config.ts",
+    composePath: "infra/docker/canvas-compose.yaml",
+    image: "ghcr.io/unimatrixcore/unimatrix-canvas",
+    containerPort: 3001,
+    publicStatus: false,
+    healthProbe: {
+      url: "http://canvas:3001/health",
+    },
+    env: [
+      {
+        name: "CANVAS_ALLOWED_HOSTS",
+        source: {
+          kind: "variable",
+          name: "CANVAS_ALLOWED_HOSTS",
+          required: true,
+        },
+      },
+      {
+        name: "CANVAS_ALLOWED_ORIGINS",
+        source: {
+          kind: "variable",
+          name: "CANVAS_ALLOWED_ORIGINS",
+          required: true,
+        },
+      },
+      {
+        name: "CANVAS_OWNER_USER_ID",
+        source: {
+          kind: "variable",
+          name: "CANVAS_OWNER_USER_ID",
+          required: true,
+        },
+      },
+      {
+        name: "CANVAS_RESOURCE_URL",
+        source: {
+          kind: "variable",
+          name: "CANVAS_RESOURCE_URL",
+          required: true,
+        },
+      },
+      {
+        name: "CANVAS_TIME_ZONE",
+        source: {
+          kind: "literal",
+          value: "America/Phoenix",
+        },
+      },
+      {
+        name: "CANVAS_USER_ID",
+        source: {
+          kind: "variable",
+          name: "CANVAS_USER_ID",
+          required: true,
+        },
+      },
+      {
+        name: "CLERK_ISSUER",
+        source: {
+          kind: "variable",
+          name: "CLERK_ISSUER",
+          required: true,
+        },
+      },
+      {
+        name: "CLERK_JWT_KEY",
+        source: {
+          kind: "secrets-store",
+          name: "CLERK_JWT_KEY",
+          secretName: "platform/clerk-jwt-key",
+          required: true,
+        },
+      },
+      {
+        name: "CLERK_PUBLISHABLE_KEY",
+        source: {
+          kind: "secrets-store",
+          name: "CLERK_PUBLISHABLE_KEY",
+          secretName: "platform/clerk-publishable-key",
+          required: true,
+        },
+      },
+      {
+        name: "CLERK_SECRET_KEY",
+        source: {
+          kind: "secrets-store",
+          name: "CLERK_SECRET_KEY",
+          secretName: "platform/clerk-secret-key",
+          required: true,
+        },
+      },
+      {
+        name: "HOST",
+        source: {
+          kind: "literal",
+          value: "0.0.0.0",
+        },
+      },
+      {
+        name: "IMAGE_TAG",
+        source: {
+          kind: "variable",
+          name: "IMAGE_TAG",
+          required: true,
+        },
+      },
+      {
+        name: "NODE_ENV",
+        source: {
+          kind: "literal",
+          value: "production",
+        },
+      },
+      {
+        name: "PORT",
+        source: {
+          kind: "literal",
+          value: "3001",
+        },
+      },
+      {
+        name: "SECRETS_BASE_URL",
+        source: {
+          kind: "generated",
+          name: "SECRETS_BASE_URL",
+          value: "https://secrets:3001",
+        },
+      },
+      {
+        name: "SECRETS_CANVAS_READ_TOKEN",
+        source: {
+          kind: "variable",
+          name: "SECRETS_CANVAS_READ_TOKEN",
+          required: true,
+          bootstrap: true,
+        },
+      },
+      {
+        name: "SECRETS_TLS_CERT_BASE64",
+        source: {
+          kind: "variable",
+          name: "SECRETS_TLS_CERT_BASE64",
+          required: true,
+        },
+      },
+    ],
+    dockerfileEnv: [
+      {
+        name: "HOST",
+        value: "0.0.0.0",
+      },
+      {
+        name: "NODE_ENV",
+        value: "production",
+      },
+      {
+        name: "PORT",
+        value: "3001",
+      },
+    ],
+    buildArgs: [],
+  },
+  {
     appDir: "cflop",
     packageName: "@unimatrix/cflop",
     kind: "static-spa",
