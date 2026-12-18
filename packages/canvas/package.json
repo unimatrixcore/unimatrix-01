@@ -22,14 +22,14 @@
   },
   "dependencies": {
     "@unimatrix/document-text": "workspace:*",
-    "zod": "^4.3.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.13.3",
+    "@types/node": "^24.19.4",
     "@unimatrix/config-eslint": "workspace:*",
     "@unimatrix/config-typescript": "workspace:*",
-    "eslint": "^10.8.1",
-    "tsx": "^4.23.12",
+    "eslint": "^10.16.0",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   }
 }
